@@ -1,5 +1,5 @@
 <!-- Generated from the Syncpress assembly. Do not edit. -->
-<!-- Manifest producer: @mit-sdg/sync-engine@1.0.0-beta.16; concept specification: sync-engine.concept-specification@1; renderer: @mit-sdg/sync-engine@1.0.0-beta.16. -->
+<!-- Manifest producer: @mit-sdg/sync-engine@1.2.0; concept specification: sync-engine.concept-specification@1; renderer: @mit-sdg/sync-engine@1.2.0. -->
 
 # Syncpress — assembled read-back
 
@@ -14,33 +14,33 @@ Defined in [Cataloging](../design/concepts/Cataloging.md), line 1.
 
 #### Actions
 
-- `declare(name: Name, selector: Pattern, direction: Direction, sort: Field | null, condition: Condition | null) : return (catalog: Catalog, changed: Flag)`
+- `declare(name: String, selector: String, direction: Direction, sort: String | null, condition: Condition | null) : returns (catalog: Catalog, changed: Flag)`
   - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
   - Refuses `INVALID_SELECTOR`: A catalog selector must be a valid portable glob.
   - Refuses `INVALID_DIRECTION`: Direction must be asc or desc.
   - Refuses `INVALID_FIELD`: A configured field must use dotted ASCII segments.
   - Refuses `INVALID_CONDITION`: A condition must be null or one supported field predicate.
-- `index(catalog: Catalog, item: Item, path: Path, tiebreak: Text, card: Values) : return (entry: Entry, included: Flag, changed: Flag)`
+- `index(catalog: Catalog, item: String, path: String, tiebreak: String, card: Values) : returns (entry: Entry, included: Flag, changed: Flag)`
   - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
   - Refuses `CATALOG_NOT_FOUND`: There is no such catalog.
   - Refuses `INVALID_CARD`: A card must be a record of supported values.
-- `unindex(catalog: Catalog, item: Item) : return (entry: Entry)`
+- `unindex(catalog: Catalog, item: String) : returns (entry: Entry)`
   - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
   - Refuses `NOT_INCLUDED`: This item is not indexed in that catalog.
-- `removeCatalog(name: Name) : return (catalog: Catalog, count: Number)`
+- `removeCatalog(name: String) : returns (catalog: Catalog, count: Number)`
   - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
   - Refuses `CATALOG_NOT_FOUND`: There is no such catalog.
-- `withdraw(item: Item) : return (item: Item, count: Number)`
+- `withdraw(item: String) : returns (item: String, count: Number)`
   - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
-- `reset() : return (count: Number)`
+- `reset() : returns (count: Number)`
 
 #### Queries
 
-- `_catalogs() : many (catalog: Catalog, name: Name, selector: Pattern, direction: Direction, sort: Field | null, condition: Condition | null)`
-- `_named(name: Name) : optional (catalog: Catalog, selector: Pattern, direction: Direction, sort: Field | null, condition: Condition | null)`
-- `_entries(catalog: Catalog) : many (entry: Entry, item: Item, card: Values)`
-- `_membership(item: Item) : many (entry: Entry, catalog: Catalog, name: Name)`
-- `_position(catalog: Catalog, item: Item) : optional (index: Number)`
+- `_catalogs() : many (catalog: Catalog, name: String, selector: String, direction: Direction, sort: String | null, condition: Condition | null)`
+- `_named(name: String) : optional (catalog: Catalog, selector: String, direction: Direction, sort: String | null, condition: Condition | null)`
+- `_entries(catalog: Catalog) : many (entry: Entry, item: String, card: Values)`
+- `_membership(item: String) : many (entry: Entry, catalog: Catalog, name: String)`
+- `_position(catalog: Catalog, item: String) : optional (index: Number)`
 - `_record() : one (catalogs: Values)`
 
 #### Instances
@@ -53,20 +53,20 @@ Defined in [Commanding](../design/concepts/Commanding.md), line 1.
 
 #### Actions
 
-- `captureArguments(arguments: Arguments | null) : return (words: Arguments)`
+- `captureArguments(arguments: Arguments | null) : returns (words: Arguments)`
   - Refuses `INVALID_ARGUMENTS`: Arguments must be an ordinary dense list of text values.
   - Refuses `INVOCATION_CAPTURED`: This command invocation already has different words.
-- `writeLine(stream: Stream, text: Text) : return (stream: Stream, text: Text)`
+- `writeLine(stream: Stream, text: String) : returns (stream: Stream, text: String)`
   - Refuses `INVALID_STREAM`: A command stream must be output or error.
   - Refuses `INVALID_TEXT`: A command line must be well-formed text.
-- `setExitStatus(code: ExitCode) : return (code: ExitCode, changed: Flag)`
+- `setExitStatus(code: Number) : returns (code: Number, changed: Flag)`
   - Refuses `INVALID_EXIT_CODE`: A command exit code must be a safe integer from 0 through 255.
   - Refuses `EXIT_SELECTED`: This command invocation already has another exit status.
 
 #### Queries
 
 - `_invocation() : optional (words: Arguments)`
-- `_outcome() : optional (code: ExitCode)`
+- `_outcome() : optional (code: Number)`
 
 #### Instances
 
@@ -78,24 +78,24 @@ Defined in [Converting](../design/concepts/Converting.md), line 1.
 
 #### Actions
 
-- `declareProfile(name: Name, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: JavaScriptString) : return (profile: Profile, changed: Flag)`
+- `declareProfile(name: String, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: String) : returns (profile: Profile, changed: Flag)`
   - Refuses `INVALID_PROFILE`: This rendering profile is malformed.
   - Refuses `UNSUPPORTED_PROFILE_KIND`: This rendering profile kind is not supported.
   - Refuses `UNSUPPORTED_EXTENSION`: This Markdown extension is not supported.
   - Refuses `INCOMPATIBLE_PROFILE`: A verbatim profile requires no extensions, raw true, and headingIds false.
-- `convert(subject: Subject, part: Part, profile: Profile, source: JavaScriptString) : return (conversion: Conversion, output: JavaScriptString)`
+- `convert(subject: String, part: String, profile: Profile, source: String) : returns (conversion: Conversion, output: String)`
   - Refuses `PROFILE_NOT_FOUND`: There is no such current rendering profile.
   - Refuses `INVALID_CONVERSION_INPUT`: A conversion subject, part, and source must be text.
   - Refuses `CONVERSION_FAILED`: This text could not be converted.
-- `removeConversions(subject: Subject) : return (subject: Subject, count: Number)`
+- `removeConversions(subject: String) : returns (subject: String, count: Number)`
   - Refuses `INVALID_SUBJECT`: A conversion subject must be text.
 
 #### Queries
 
-- `_profile(name: Name) : optional (profile: Profile, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: JavaScriptString)`
-- `_conversion(conversion: Conversion) : optional (subject: Subject, part: Part, profile: Profile, digest: Digest, output: JavaScriptString)`
-- `_for(subject: Subject, part: Part) : optional (conversion: Conversion, profile: Profile, digest: Digest, output: JavaScriptString)`
-- `_excerpt(subject: Subject, part: Part) : optional (conversion: Conversion, excerpt: JavaScriptString)`
+- `_profile(name: String) : optional (profile: Profile, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: String)`
+- `_conversion(conversion: Conversion) : optional (subject: String, part: String, profile: Profile, digest: String, output: String)`
+- `_for(subject: String, part: String) : optional (conversion: Conversion, profile: Profile, digest: String, output: String)`
+- `_excerpt(subject: String, part: String) : optional (conversion: Conversion, excerpt: String)`
 
 #### Instances
 
@@ -107,17 +107,17 @@ Defined in [DeliveryArbitration](../design/concepts/DeliveryArbitration.md), lin
 
 #### Actions
 
-- `beginDelivery(task: Task) : return (task: Task, changed: Flag)`
+- `beginDelivery(task: String) : returns (task: String, changed: Flag)`
   - Refuses `INVALID_TASK`: A delivery task must be a well-formed text identity.
-- `recordInterruption(task: Task) : return (task: Task, changed: Flag)`
+- `recordInterruption(task: String) : returns (task: String, changed: Flag)`
   - Refuses `INVALID_TASK`: A delivery task must be a well-formed text identity.
-- `settle(task: Task) : return (task: Task, interrupted: Flag)`
+- `settle(task: String) : returns (task: String, interrupted: Flag)`
   - Refuses `INVALID_TASK`: A delivery task must be a well-formed text identity.
   - Refuses `DELIVERY_NOT_ACTIVE`: This task has no active aggregate delivery.
 
 #### Queries
 
-- `_delivery(task: Task) : optional (active: Flag, interrupted: Flag)`
+- `_delivery(task: String) : optional (active: Flag, interrupted: Flag)`
 
 #### Instances
 
@@ -129,35 +129,35 @@ Defined in [DependencyTracking](../design/concepts/DependencyTracking.md), line 
 
 #### Actions
 
-- `beginAttempt(subject: Subject) : return (result: Result, attempt: Number)`
+- `beginAttempt(subject: String) : returns (result: Result, attempt: Number)`
   - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
   - Refuses `ATTEMPT_EXHAUSTED`: No further computation attempt can be represented.
-- `recordDependency(subject: Subject, attempt: Number, input: Input) : return (use: Use)`
+- `recordDependency(subject: String, attempt: Number, input: String) : returns (use: Use)`
   - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
   - Refuses `NOT_BUILDING`: This result is not being computed.
   - Refuses `STALE_ATTEMPT`: This computation attempt is no longer active.
-- `settleAttempt(subject: Subject, attempt: Number) : return (result: Result)`
+- `settleAttempt(subject: String, attempt: Number) : returns (result: Result)`
   - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
   - Refuses `NOT_BUILDING`: This result is not being computed.
   - Refuses `STALE_ATTEMPT`: This computation attempt is no longer active.
-- `abandonAttempt(subject: Subject, attempt: Number) : return (result: Result)`
+- `abandonAttempt(subject: String, attempt: Number) : returns (result: Result)`
   - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
   - Refuses `NOT_BUILDING`: This result is not being computed.
   - Refuses `STALE_ATTEMPT`: This computation attempt is no longer active.
-- `invalidate(input: Input) : return (input: Input, count: Number)`
+- `invalidate(input: String) : returns (input: String, count: Number)`
   - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-- `removeResult(subject: Subject) : return (result: Result)`
+- `removeResult(subject: String) : returns (result: Result)`
   - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
 
 #### Queries
 
-- `_state(subject: Subject) : one (state: State)`
-- `_current(subject: Subject) : optional (result: Result)`
-- `_attempt(subject: Subject) : optional (attempt: Number)`
-- `_reason(subject: Subject) : optional (reason: Input)`
-- `_stale() : many (subject: Subject, reason: Input)`
-- `_uses(subject: Subject) : many (input: Input)`
-- `_dependents(input: Input) : many (subject: Subject)`
+- `_state(subject: String) : one (state: State)`
+- `_current(subject: String) : optional (result: Result)`
+- `_attempt(subject: String) : optional (attempt: Number)`
+- `_reason(subject: String) : optional (reason: String)`
+- `_stale() : many (subject: String, reason: String)`
+- `_uses(subject: String) : many (input: String)`
+- `_dependents(input: String) : many (subject: String)`
 
 #### Instances
 
@@ -169,62 +169,62 @@ Defined in [Deploying](../design/concepts/Deploying.md), line 1.
 
 #### Actions
 
-- `start(policy: Policy) : return (deployment: Deployment, work?: Work, completed: Flag)`
+- `start(policy: Policy) : returns (deployment: Deployment, work?: Work, completed: Flag)`
   - Refuses `INVALID_POLICY`: A deployment policy must have the supported publishing shape.
   - Refuses `DEPLOYMENT_ACTIVE`: A deployment was already started.
-- `complete(work: Work) : return (deployment: Deployment, work?: Work, completed: Flag)`
+- `complete(work: Work) : returns (deployment: Deployment, work?: Work, completed: Flag)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
   - Refuses `WORK_NOT_PREPARED`: Deployment work must be prepared before completion.
-- `reject(work: Work) : return (deployment: Deployment, work?: Work, completed: Flag)`
+- `reject(work: Work) : returns (deployment: Deployment, work?: Work, completed: Flag)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `rejectOwnerWork(owner: Owner) : return (deployment: Deployment, work?: Work, completed: Flag)`
+- `rejectOwnerWork(owner: String) : returns (deployment: Deployment, work?: Work, completed: Flag)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `rejectProducerWork(producer: Producer) : return (deployment: Deployment, work?: Work, completed: Flag)`
+- `rejectProducerWork(producer: String) : returns (deployment: Deployment, work?: Work, completed: Flag)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `expandPagination(deployment: Deployment, work: Work, template: Template, entries: Entries) : return (deployment: Deployment, work: Work, pages: Number)`
+- `expandPagination(deployment: Deployment, work: Work, template: String, entries: Entries) : returns (deployment: Deployment, work: Work, pages: Number)`
   - Refuses `INVALID_ENTRIES`: Deployment entries must be a dense list of structured-cloneable identified cards.
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `prepareRedirect(work: Work, target: Url, canonical: Url, content: Text) : return (content: Text)`
+- `prepareRedirect(work: Work, target: String, canonical: String, content: String) : returns (content: String)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
   - Refuses `INVALID_REDIRECT`: Redirect preparation requires a valid projection of its configured target.
   - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `preparePageContext(work: Work, context: Value) : return (owner: Owner, template: Template, context: Value)`
+- `preparePageContext(work: Work, context: Value) : returns (owner: String, template: String, context: Value)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
   - Refuses `INVALID_CONTEXT`: Deployment context values must be structured-cloneable.
-- `snapshotFeed(work: Work, site: Value, entries: Entries) : return (work: Work, path: Path, title: Text | null, description: Text | null, site: Value, entries: Entries)`
+- `snapshotFeed(work: Work, site: Value, entries: Entries) : returns (work: Work, path: String, title: String | null, description: String | null, site: Value, entries: Entries)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
   - Refuses `INVALID_ENTRIES`: Deployment entries must be a dense list of structured-cloneable identified cards.
   - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `prepareFeed(work: Work, preparation: Value) : return (path: Path, content: Text, invalid: Number, valid: Flag, origin: Flag)`
+- `prepareFeed(work: Work, preparation: Value) : returns (path: String, content: String, invalid: Number, valid: Flag, origin: Flag)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
   - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `snapshotSitemap(work: Work, urls: Urls) : return (work: Work, path: Path, urls: Urls)`
+- `snapshotSitemap(work: Work, urls: Urls) : returns (work: Work, path: String, urls: Urls)`
   - Refuses `INVALID_URLS`: Sitemap URLs must be a dense list of absolute HTTP URL records.
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `prepareSitemap(work: Work, content: Text) : return (path: Path, content: Text)`
+- `prepareSitemap(work: Work, content: String) : returns (path: String, content: String)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
   - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `failWork(producer: Producer, path: Path, code: Code, detail: Text) : return (deployment: Deployment, work?: Work, completed: Flag, path: Path, code: Code, message: Text)`
+- `failWork(producer: String, path: String, code: String, detail: String) : returns (deployment: Deployment, work?: Work, completed: Flag, path: String, code: String, message: String)`
   - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
   - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
 
 #### Queries
 
-- `_work(work: Work) : optional (work: Work, deployment: Deployment, status: WorkStatus, kind: Kind, producer?: Producer, path?: Path, owner?: Owner, from?: Address, to?: Address, name?: Name, collection?: Catalog, perPage?: Number, route?: Address, templateName?: TemplateName, title?: Text, template?: Template, number?: Number, pages?: Number, address?: Address, previous?: Address, next?: Address, cards?: Cards, sourcePath?: Path, description?: Text)`
-- `_forOwner(owner: Owner) : optional (work: Work, deployment: Deployment, status: WorkStatus, kind: Kind, producer?: Producer, path?: Path, owner?: Owner, from?: Address, to?: Address, name?: Name, collection?: Catalog, perPage?: Number, route?: Address, templateName?: TemplateName, title?: Text, template?: Template, number?: Number, pages?: Number, address?: Address, previous?: Address, next?: Address, cards?: Cards, sourcePath?: Path, description?: Text)`
-- `_forProducer(producer: Producer) : optional (work: Work, deployment: Deployment, status: WorkStatus, kind: Kind, producer?: Producer, path?: Path, owner?: Owner, from?: Address, to?: Address, name?: Name, collection?: Catalog, perPage?: Number, route?: Address, templateName?: TemplateName, title?: Text, template?: Template, number?: Number, pages?: Number, address?: Address, previous?: Address, next?: Address, cards?: Cards, sourcePath?: Path, description?: Text)`
-- `_current() : optional (work: Work, deployment: Deployment, status: WorkStatus, kind: Kind, producer?: Producer, path?: Path, owner?: Owner, from?: Address, to?: Address, name?: Name, collection?: Catalog, perPage?: Number, route?: Address, templateName?: TemplateName, title?: Text, template?: Template, number?: Number, pages?: Number, address?: Address, previous?: Address, next?: Address, cards?: Cards, sourcePath?: Path, description?: Text)`
+- `_work(work: Work) : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
+- `_forOwner(owner: String) : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
+- `_forProducer(producer: String) : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
+- `_current() : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
 - `_outcome() : one (state: State)`
 
 #### Instances
@@ -237,25 +237,25 @@ Defined in [Diagnosing](../design/concepts/Diagnosing.md), line 1.
 
 #### Actions
 
-- `report(scope?: Scope, severity: Severity, code: Code, message: Text, source?: DiagnosticSource, line?: Position, column?: Position) : return (diagnostic: Diagnostic)`
+- `report(scope?: String, severity: Severity, code: String, message: String, source?: String, line?: Number, column?: Number) : returns (diagnostic: Diagnostic)`
   - Refuses `UNKNOWN_SEVERITY`: A diagnostic is an error or a warning.
   - Refuses `INVALID_TEXT`: Scopes, codes, messages, sources, diagnostic identities, and notes must be well-formed text.
   - Refuses `INVALID_LOCATION`: A location needs a source; line and column must be positive safe integers, and a column needs a line.
-- `addRelatedLocation(diagnostic: Diagnostic, source: DiagnosticSource, line?: Position, column?: Position, note: Text) : return (relation: Relation)`
+- `addRelatedLocation(diagnostic: Diagnostic, source: String, line?: Number, column?: Number, note: String) : returns (relation: Relation)`
   - Refuses `INVALID_TEXT`: Scopes, codes, messages, sources, diagnostic identities, and notes must be well-formed text.
   - Refuses `DIAGNOSTIC_NOT_FOUND`: There is no such diagnostic.
   - Refuses `INVALID_LOCATION`: A location needs a source; line and column must be positive safe integers, and a column needs a line.
-- `retractGroup(scope?: Scope, source?: DiagnosticSource) : return (scope?: Scope, source?: DiagnosticSource, count: Number)`
+- `retractGroup(scope?: String, source?: String) : returns (scope?: String, source?: String, count: Number)`
   - Refuses `INVALID_TEXT`: Scopes, codes, messages, sources, diagnostic identities, and notes must be well-formed text.
-- `clear() : return (count: Number)`
+- `clear() : returns (count: Number)`
 
 #### Queries
 
-- `_all() : many (diagnostic: Diagnostic, scope?: Scope, severity: Severity, code: Code, message: Text, source?: DiagnosticSource, line?: Position, column?: Position)`
-- `_errors() : many (diagnostic: Diagnostic, scope?: Scope, code: Code, message: Text, source?: DiagnosticSource, line?: Position, column?: Position)`
-- `_for(source?: DiagnosticSource) : many (diagnostic: Diagnostic, scope?: Scope, severity: Severity, code: Code, message: Text, line?: Position, column?: Position)`
-- `_related(diagnostic: Diagnostic) : many (source: DiagnosticSource, line?: Position, column?: Position, note: Text)`
-- `_rendered() : one (text: Text)`
+- `_all() : many (diagnostic: Diagnostic, scope?: String, severity: Severity, code: String, message: String, source?: String, line?: Number, column?: Number)`
+- `_errors() : many (diagnostic: Diagnostic, scope?: String, code: String, message: String, source?: String, line?: Number, column?: Number)`
+- `_for(source?: String) : many (diagnostic: Diagnostic, scope?: String, severity: Severity, code: String, message: String, line?: Number, column?: Number)`
+- `_related(diagnostic: Diagnostic) : many (source: String, line?: Number, column?: Number, note: String)`
+- `_rendered() : one (text: String)`
 - `_clean() : one (clean: Flag)`
 
 #### Instances
@@ -268,15 +268,15 @@ Defined in [DocumentParsing](../design/concepts/DocumentParsing.md), line 1.
 
 #### Actions
 
-- `parseDocument(subject: Subject, text: Text) : return (document: Document, attributes: Values, body: Text)`
+- `parseDocument(subject: String, text: String) : returns (document: Document, attributes: Values, body: String)`
   - Refuses `MALFORMED_ATTRIBUTES`: The attributes at the top of this document cannot be parsed.
-- `removeDocument(subject: Subject) : return (document: Document)`
+- `removeDocument(subject: String) : returns (document: Document)`
   - Refuses `DOCUMENT_NOT_FOUND`: There is no document for this subject.
 
 #### Queries
 
-- `_document(subject: Subject) : optional (document: Document, attributes: Values, body: Text, bodyLine: Number)`
-- `_all() : many (document: Document, subject: Subject)`
+- `_document(subject: String) : optional (document: Document, attributes: Values, body: String, bodyLine: Number)`
+- `_all() : many (document: Document, subject: String)`
 
 #### Instances
 
@@ -288,14 +288,14 @@ Defined in [Embedding](../design/concepts/Embedding.md), line 1.
 
 #### Actions
 
-- `declare(subject: Subject, alternative: Text, width: PositiveInteger, height: PositiveInteger, expects: NonnegativeInteger, original: Address, originalFormat: Format, attributes: Attributes) : return (embedding: Embedding, changed: Flag, completed: Flag)`
+- `declare(subject: String, alternative: String, width: Number, height: Number, expects: Number, original: String, originalFormat: Format, attributes: Attributes) : returns (embedding: Embedding, changed: Flag, completed: Flag)`
   - Refuses `INVALID_TEXT`: Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.
   - Refuses `INVALID_DIMENSION`: Intrinsic width and height must be positive safe integers.
   - Refuses `INVALID_COUNT`: Expected offer count must be a nonnegative safe integer.
   - Refuses `INVALID_ADDRESS`: Image addresses must be safe site-absolute srcset addresses.
   - Refuses `INVALID_FORMAT`: Image format must be one of the canonical supported formats.
   - Refuses `INVALID_ATTRIBUTES`: Image attributes must be a plain record of text attributes.
-- `provideCandidate(embedding: Embedding, address: Address, format: Format, width: PositiveInteger, order: NonnegativeInteger) : return (offer: Offer, embedding: Embedding, arrived: Number, changed: Flag, completed: Flag)`
+- `provideCandidate(embedding: Embedding, address: String, format: Format, width: Number, order: Number) : returns (offer: Offer, embedding: Embedding, arrived: Number, changed: Flag, completed: Flag)`
   - Refuses `INVALID_TEXT`: Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.
   - Refuses `EMBEDDING_NOT_FOUND`: There is no such embedding.
   - Refuses `INVALID_ADDRESS`: Image addresses must be safe site-absolute srcset addresses.
@@ -304,16 +304,16 @@ Defined in [Embedding](../design/concepts/Embedding.md), line 1.
   - Refuses `INVALID_ORDER`: Offer order must be a nonnegative safe integer.
   - Refuses `EMBEDDING_COMPLETE`: A completed embedding cannot accept a changed or additional offer.
   - Refuses `OFFER_CONFLICT`: An address or format-width candidate is already used by this embedding.
-- `withdraw(subject: Subject) : return (embedding: Embedding, count: Number)`
+- `withdraw(subject: String) : returns (embedding: Embedding, count: Number)`
   - Refuses `INVALID_TEXT`: Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.
   - Refuses `EMBEDDING_NOT_FOUND`: There is no such embedding.
 
 #### Queries
 
-- `_embedding(embedding: Embedding) : optional (subject: Subject, original: Address, originalFormat: Format, expects: NonnegativeInteger, arrived: NonnegativeInteger, complete: Flag)`
-- `_for(subject: Subject) : optional (embedding: Embedding, original: Address, originalFormat: Format, expects: NonnegativeInteger, arrived: NonnegativeInteger, complete: Flag)`
-- `_offers(embedding: Embedding) : many (offer: Offer, address: Address, format: Format, width: PositiveInteger, order: NonnegativeInteger)`
-- `_markup(embedding: Embedding) : optional (markup: Text)`
+- `_embedding(embedding: Embedding) : optional (subject: String, original: String, originalFormat: Format, expects: Number, arrived: Number, complete: Flag)`
+- `_for(subject: String) : optional (embedding: Embedding, original: String, originalFormat: Format, expects: Number, arrived: Number, complete: Flag)`
+- `_offers(embedding: Embedding) : many (offer: Offer, address: String, format: Format, width: Number, order: Number)`
+- `_markup(embedding: Embedding) : optional (markup: String)`
 
 #### Instances
 
@@ -325,13 +325,13 @@ Defined in [Emitting](../design/concepts/Emitting.md), line 1.
 
 #### Actions
 
-- `configureDestination(destination: Root, prefix: Root) : return (destination: Root, existing: Number)`
+- `configureDestination(destination: String, prefix: String) : returns (destination: String, existing: Number)`
   - Refuses `INVALID_DESTINATION`: A destination must name a directory other than the filesystem root.
   - Refuses `DESTINATION_UNAVAILABLE`: The destination could not be inspected.
-- `beginAttempt(producer: Producer) : return (producer: Producer, attempt: Number)`
+- `beginAttempt(producer: String) : returns (producer: String, attempt: Number)`
   - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
   - Refuses `ATTEMPT_EXHAUSTED`: This producer has no remaining safe attempt number.
-- `intend(producer: Producer, attempt?: Number, path: Path, content: Content, medium: Medium, claim?: Text | null) : return (intent: Intent, path: Path, digest: Digest)`
+- `intend(producer: String, attempt?: Number, path: String, content: Content, medium: String, claim?: String | null) : returns (intent: Intent, path: String, digest: String)`
   - Refuses `STALE_ATTEMPT`: This producer attempt is no longer active.
   - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
   - Refuses `INVALID_CLAIM`: An artifact claim identity must be well-formed text.
@@ -340,29 +340,29 @@ Defined in [Emitting](../design/concepts/Emitting.md), line 1.
   - Refuses `INVALID_CONTENT`: Artifact content must be bytes or well-formed text.
   - Refuses `INVALID_MEDIUM`: An artifact medium must be well-formed text.
   - Refuses `PATH_CONTESTED`: This artifact path conflicts with another intended artifact.
-- `commitAttempt(producer: Producer, attempt: Number) : return (producer: Producer, dropped: Number)`
+- `commitAttempt(producer: String, attempt: Number) : returns (producer: String, dropped: Number)`
   - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
   - Refuses `NOT_BEGUN`: This producer has no open attempt.
   - Refuses `STALE_ATTEMPT`: This producer attempt is no longer active.
-- `abortAttempt(producer: Producer, attempt: Number) : return (producer: Producer, discarded: Number)`
+- `abortAttempt(producer: String, attempt: Number) : returns (producer: String, discarded: Number)`
   - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
   - Refuses `NOT_BEGUN`: This producer has no open attempt.
   - Refuses `STALE_ATTEMPT`: This producer attempt is no longer active.
-- `retractProducer(producer: Producer) : return (producer: Producer, count: Number)`
+- `retractProducer(producer: String) : returns (producer: String, count: Number)`
   - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
-- `reconcile() : return (written: Number, replaced: Number, kept: Number, removed: Number)`
+- `reconcile() : returns (written: Number, replaced: Number, kept: Number, removed: Number)`
   - Refuses `DESTINATION_NOT_DIRECTED`: No destination has been directed.
   - Refuses `RECONCILIATION_FAILED`: The intended destination tree could not be installed.
 
 #### Queries
 
-- `_intent(path: Path) : optional (digest: Digest, medium: Medium)`
-- `_producers(path: Path) : many (producer: Producer)`
-- `_byProducer(producer: Producer) : many (path: Path, digest: Digest, medium: Medium)`
-- `_attempt(producer: Producer) : optional (attempt: Number)`
-- `_open(producer: Producer) : optional (attempt: Number)`
-- `_pending() : many (path: Path, digest: Digest)`
-- `_orphans() : many (path: ObservedPath)`
+- `_intent(path: String) : optional (digest: String, medium: String)`
+- `_producers(path: String) : many (producer: String)`
+- `_byProducer(producer: String) : many (path: String, digest: String, medium: String)`
+- `_attempt(producer: String) : optional (attempt: Number)`
+- `_open(producer: String) : optional (attempt: Number)`
+- `_pending() : many (path: String, digest: String)`
+- `_orphans() : many (path: String)`
 
 #### Instances
 
@@ -374,36 +374,36 @@ Defined in [Filing](../design/concepts/Filing.md), line 1.
 
 #### Actions
 
-- `replaceTreeFromFile(name: Name, source: HostPath, path: Path) : return (status: Status, root?: Root, file?: File, digest?: Digest, count?: Number, changed?: Flag, code?: Code, detail?: Text)`
+- `replaceTreeFromFile(name: String, source: String, path: String) : returns (status: Status, root?: Root, file?: File, digest?: String, count?: Number, changed?: Flag, code?: String, detail?: String)`
   - Refuses `INVALID_SOURCE`: A host load needs well-formed, non-empty name and source text.
   - Refuses `PATH_LEAVES_ROOT`: A file path must stay inside its root.
   - Refuses `INVALID_PATH`: A file path must use the canonical portable form.
-- `replaceTreeFromDirectory(name: Name, directory: HostPath) : return (status: Status, root?: Root, count?: Number, changed?: Flag, code?: Code, detail?: Text)`
+- `replaceTreeFromDirectory(name: String, directory: String) : returns (status: Status, root?: Root, count?: Number, changed?: Flag, code?: String, detail?: String)`
   - Refuses `INVALID_SOURCE`: A host load needs well-formed, non-empty name and source text.
-- `ensureRoot(name: Name) : return (root: Root)`
-- `putFile(root: Root, path: Path, content: Bytes) : return (file: File, digest: Digest, changed: Flag)`
+- `ensureRoot(name: String) : returns (root: Root)`
+- `putFile(root: Root, path: String, content: Bytes) : returns (file: File, digest: String, changed: Flag)`
   - Refuses `ROOT_NOT_FOUND`: There is no such root.
   - Refuses `PATH_LEAVES_ROOT`: A file path must stay inside its root.
   - Refuses `INVALID_PATH`: A file path must use the canonical portable form.
-- `putBase64File(root: Root, path: Path, encoded: Text) : return (file: File, digest: Digest, changed: Flag)`
+- `putBase64File(root: Root, path: String, encoded: String) : returns (file: File, digest: String, changed: Flag)`
   - Refuses `INVALID_ENCODING`: Staged file content must use canonical Base64.
   - Refuses `ROOT_NOT_FOUND`: There is no such root.
   - Refuses `PATH_LEAVES_ROOT`: A file path must stay inside its root.
   - Refuses `INVALID_PATH`: A file path must use the canonical portable form.
-- `discard(file: File) : return (root: Root, path: Path, name: Segment)`
+- `discard(file: File) : returns (root: Root, path: String, name: String)`
   - Refuses `FILE_NOT_FOUND`: There is no such file.
 
 #### Queries
 
-- `_root(root: Root) : optional (name: Name)`
-- `_named(name: Name) : optional (root: Root)`
-- `_file(file: File) : optional (root: Root, path: Path, name: Segment, content: Bytes, digest: Digest)`
-- `_text(file: File) : optional (text: Text)`
-- `_at(root: Root, path: Path) : optional (file: File, digest: Digest)`
-- `_files() : many (file: File, root: Root, path: Path)`
-- `_under(root: Root, prefix: Directory) : many (file: File, path: Path, digest: Digest)`
-- `_resolve(file: File, address: Address) : optional (target: File, path: Path)`
-- `_resolution(file: File, address: Address) : one (status: ResolutionStatus)`
+- `_root(root: Root) : optional (name: String)`
+- `_named(name: String) : optional (root: Root)`
+- `_file(file: File) : optional (root: Root, path: String, name: String, content: Bytes, digest: String)`
+- `_text(file: File) : optional (text: String)`
+- `_at(root: Root, path: String) : optional (file: File, digest: String)`
+- `_files() : many (file: File, root: Root, path: String)`
+- `_under(root: Root, prefix: String) : many (file: File, path: String, digest: String)`
+- `_resolve(file: File, address: String) : optional (target: File, path: String)`
+- `_resolution(file: File, address: String) : one (status: ResolutionStatus)`
 
 #### Instances
 
@@ -415,23 +415,23 @@ Defined in [Governing](../design/concepts/Governing.md), line 1.
 
 #### Actions
 
-- `assess(source: Text) : return (policy: Policy, sources: Values)`
+- `assess(source: String) : returns (policy: Policy, sources: Values)`
   - Refuses `INVALID_CONFIGURATION`: The assessed site configuration is invalid.
 
 #### Queries
 
 - `_policy() : optional (policy: Policy)`
-- `_paths() : optional (content: Path, templates: Path, public: Path, assets: Path, output: Path)`
-- `_sources() : many (name: Name, path: Path)`
-- `_site() : optional (site: Values, base: Address)`
-- `_origin() : optional (origin: Origin)`
-- `_markdown() : optional (extensions: Values, raw: Flag, headingIds: Flag, separator: Text)`
+- `_paths() : optional (content: String, templates: String, public: String, assets: String, output: String)`
+- `_sources() : many (name: String, path: String)`
+- `_site() : optional (site: Values, base: String)`
+- `_origin() : optional (origin: String)`
+- `_markdown() : optional (extensions: Values, raw: Flag, headingIds: Flag, separator: String)`
 - `_images() : optional (widths: Values, formats: Values)`
-- `_defaults() : many (index: Number, text: Text, values: Values)`
-- `_collections() : many (name: Name, match: Text, direction: Direction, sort: Field | null, condition: Condition | null)`
+- `_defaults() : many (index: Number, text: String, values: Values)`
+- `_collections() : many (name: String, match: String, direction: Direction, sort: String | null, condition: Condition | null)`
 - `_deployment() : optional (nojekyll: Flag, requireNotFound: Flag, sitemap: Flag)`
 - `_publishing() : optional (policy: Policy)`
-- `_problems() : many (code: Code, message: Text, line: Number, column: Number)`
+- `_problems() : many (code: Code, message: String, line: Number, column: Number)`
 
 #### Instances
 
@@ -443,12 +443,12 @@ Defined in [Holding](../design/concepts/Holding.md), line 1.
 
 #### Actions
 
-- `awaitStop() : return (hold: Hold, reason: Reason)`
+- `awaitStop() : returns (hold: Hold, reason: Reason)`
 
 #### Queries
 
 - `_hold(hold: Hold) : optional (state: State, reason: Reason | null)`
-- `_holding() : one (holding: NonnegativeInteger)`
+- `_holding() : one (holding: Number)`
 
 #### Instances
 
@@ -460,24 +460,24 @@ Defined in [Layering](../design/concepts/Layering.md), line 1.
 
 #### Actions
 
-- `contribute(subject: Subject, rank: Number, values: Values) : return (layer: Layer)`
+- `contribute(subject: String, rank: Number, values: Values) : returns (layer: Layer)`
   - Refuses `INVALID_RANK`: A layer rank must be a finite number.
   - Refuses `INVALID_VALUES`: A layer contribution must be a finite JSON-like record.
   - Refuses `RANK_TAKEN`: This record already has a contribution at this rank.
-- `withdraw(subject: Subject, rank: Number) : return (layer: Layer)`
+- `withdraw(subject: String, rank: Number) : returns (layer: Layer)`
   - Refuses `INVALID_RANK`: A layer rank must be a finite number.
   - Refuses `NO_SUCH_LAYER`: This record has no contribution at this rank.
-- `clear(subject: Subject) : return (subject: Subject, count: Number)`
+- `clear(subject: String) : returns (subject: String, count: Number)`
 
 #### Queries
 
-- `_resolved(subject: Subject) : one (values: Values)`
-- `_value(subject: Subject, path: Keys) : optional (value: Value)`
-- `_flag(subject: Subject, path: Keys, otherwise: Flag) : one (value: Flag)`
-- `_equal(subject: Subject, path: Keys, value: Value) : one (present: Flag, equal: Flag)`
-- `_origin(subject: Subject, path: Keys) : optional (rank: Number, layer: Layer)`
-- `_leafOrigins(subject: Subject) : many (path: Keys, rank: Number, layer: Layer)`
-- `_layers(subject: Subject) : many (layer: Layer, rank: Number, values: Values)`
+- `_resolved(subject: String) : one (values: Values)`
+- `_value(subject: String, path: Keys) : optional (value: Value)`
+- `_flag(subject: String, path: Keys, otherwise: Flag) : one (value: Flag)`
+- `_equal(subject: String, path: Keys, value: Value) : one (present: Flag, equal: Flag)`
+- `_origin(subject: String, path: Keys) : optional (rank: Number, layer: Layer)`
+- `_leafOrigins(subject: String) : many (path: Keys, rank: Number, layer: Layer)`
+- `_layers(subject: String) : many (layer: Layer, rank: Number, values: Values)`
 
 #### Instances
 
@@ -489,20 +489,20 @@ Defined in [Locating](../design/concepts/Locating.md), line 1.
 
 #### Actions
 
-- `recordRequest(name: Name, path: Text) : return (name: Name, path: Text)`
+- `recordRequest(name: String, path: String) : returns (name: String, path: String)`
   - Refuses `INVALID_LOCATION`: A location must be well-formed, non-empty text.
-- `establishBase(path: Text) : return (status: Status, path?: Path, real?: Path, code?: Code, detail?: Text)`
+- `establishBase(path: String) : returns (status: Status, path?: String, real?: String, code?: Code, detail?: String)`
   - Refuses `INVALID_LOCATION`: A location must be well-formed, non-empty text.
-- `inspectLocation(name: Name, path: Text) : return (status: Status, place?: Place, path?: Path, real?: Path, contained?: Flag, resolved?: Flag, code?: Code, detail?: Text)`
+- `inspectLocation(name: String, path: String) : returns (status: Status, place?: Place, path?: String, real?: String, contained?: Flag, resolved?: Flag, code?: Code, detail?: String)`
   - Refuses `NOT_GROUNDED`: No base directory has been grounded.
   - Refuses `INVALID_LOCATION`: A location must be well-formed, non-empty text.
 
 #### Queries
 
-- `_requested(name: Name) : optional (path: Text)`
-- `_base() : optional (path: Path, real: Path)`
-- `_place(place: Place) : optional (name: Name, path: Path, real: Path, contained: Flag, resolved: Flag)`
-- `_named(name: Name) : optional (place: Place)`
+- `_requested(name: String) : optional (path: String)`
+- `_base() : optional (path: String, real: String)`
+- `_place(place: Place) : optional (name: String, path: String, real: String, contained: Flag, resolved: Flag)`
+- `_named(name: String) : optional (place: Place)`
 - `_overlapping(place: Place, other: Place) : one (overlapping: Flag)`
 
 #### Instances
@@ -515,28 +515,28 @@ Defined in [Phasing](../design/concepts/Phasing.md), line 1.
 
 #### Actions
 
-- `declare(name: Name, phases: Phases) : return (sequence: Sequence, changed: Flag)`
+- `declare(name: String, phases: Phases) : returns (sequence: Sequence, changed: Flag)`
   - Refuses `INVALID_TEXT`: Sequence names and failure reasons must be well-formed text.
   - Refuses `INVALID_PHASES`: Phases must be an ordinary dense list of text values.
   - Refuses `NO_PHASES`: A sequence needs at least one phase.
   - Refuses `PHASE_REPEATED`: A phase may occur only once in a sequence.
-- `start(sequence: Sequence) : return (job: Job, name: Name, phase: Phase, attempt: PhaseAttempt)`
+- `start(sequence: Sequence) : returns (job: Job, name: String, phase: String, attempt: PhaseAttempt)`
   - Refuses `SEQUENCE_NOT_FOUND`: There is no such sequence.
   - Refuses `SEQUENCE_ACTIVE`: This sequence already has a running job.
-- `completePhase(job: Job, attempt: PhaseAttempt) : return (job: Job, name: Name, phase: Phase | null, attempt: PhaseAttempt | null, transitioned: Flag)`
+- `completePhase(job: Job, attempt: PhaseAttempt) : returns (job: Job, name: String, phase: String | null, attempt: PhaseAttempt | null, transitioned: Flag)`
   - Refuses `JOB_NOT_RUNNING`: This job is not running.
   - Refuses `STALE_ATTEMPT`: This phase attempt is not current.
-- `abandon(job: Job, attempt: PhaseAttempt, reason: Text) : return (job: Job, reason: Text)`
+- `abandon(job: Job, attempt: PhaseAttempt, reason: String) : returns (job: Job, reason: String)`
   - Refuses `JOB_NOT_RUNNING`: This job is not running.
   - Refuses `STALE_ATTEMPT`: This phase attempt is not current.
   - Refuses `INVALID_TEXT`: Sequence names and failure reasons must be well-formed text.
 
 #### Queries
 
-- `_job(job: Job) : optional (sequence: Sequence, name: Name, phase: Phase, attempt: PhaseAttempt, state: State)`
-- `_running(sequence: Sequence) : optional (job: Job, name: Name, phase: Phase, attempt: PhaseAttempt)`
-- `_latest(sequence: Sequence) : optional (job: Job, name: Name, phase: Phase, attempt: PhaseAttempt, state: State)`
-- `_outcome(job: Job) : optional (state: State, reason?: Text)`
+- `_job(job: Job) : optional (sequence: Sequence, name: String, phase: String, attempt: PhaseAttempt, state: State)`
+- `_running(sequence: Sequence) : optional (job: Job, name: String, phase: String, attempt: PhaseAttempt)`
+- `_latest(sequence: Sequence) : optional (job: Job, name: String, phase: String, attempt: PhaseAttempt, state: State)`
+- `_outcome(job: Job) : optional (state: State, reason?: String)`
 
 #### Instances
 
@@ -548,25 +548,25 @@ Defined in [Referencing](../design/concepts/Referencing.md), line 1.
 
 #### Actions
 
-- `scan(subject: Subject, part: Part, text: Text) : return (source: Source, count: Number, replaced: Flag, completed: Flag)`
+- `scan(subject: String, part: String, text: String) : returns (source: Source, count: Number, replaced: Flag, completed: Flag)`
   - Refuses `INVALID_TEXT`: Subjects, parts, identities, HTML, and answers must be well-formed text.
-- `resolve(reference: Reference, form: Form, value: Text) : return (reference: Reference, source: Source, subject: Subject, part: Part, changed: Flag, completed: Flag)`
+- `resolve(reference: Reference, form: Form, value: String) : returns (reference: Reference, source: Source, subject: String, part: String, changed: Flag, completed: Flag)`
   - Refuses `INVALID_TEXT`: Subjects, parts, identities, HTML, and answers must be well-formed text.
   - Refuses `INVALID_FORM`: Answer form must be address or markup.
   - Refuses `REFERENCE_NOT_FOUND`: There is no such reference.
   - Refuses `SOURCE_FINISHED`: A finished source cannot accept a changed answer.
   - Refuses `UNREPRESENTABLE_ADDRESS`: This address cannot be represented as one HTML reference.
   - Refuses `OVERLAPPING_MARKUP`: A markup answer overlaps another markup answer.
-- `drop(subject: Subject, part: Part) : return (source: Source, count: Number, dropped: Flag)`
+- `drop(subject: String, part: String) : returns (source: Source, count: Number, dropped: Flag)`
   - Refuses `INVALID_TEXT`: Subjects, parts, identities, HTML, and answers must be well-formed text.
 
 #### Queries
 
-- `_source(source: Source) : optional (subject: Subject, part: Part)`
-- `_reference(reference: Reference) : optional (reference: Reference, source: Source, raw: Address, kind: Kind, role: Role, tag: Tag, attribute: Attribute, element: Element, slot: Slot, index: NonnegativeInteger, label: Text, line: PositiveInteger, column: PositiveInteger, attributes?: Attributes)`
-- `_references(source: Source) : many (reference: Reference, raw: Address, kind: Kind, role: Role, tag: Tag, attribute: Attribute, element: Element, slot: Slot, index: NonnegativeInteger, label: Text, line: PositiveInteger, column: PositiveInteger, attributes?: Attributes)`
-- `_unanswered(source: Source) : many (reference: Reference, raw: Address, kind: Kind, role: Role, tag: Tag, attribute: Attribute, element: Element, slot: Slot, index: NonnegativeInteger, label: Text, line: PositiveInteger, column: PositiveInteger, attributes?: Attributes)`
-- `_finished(subject: Subject, part: Part) : optional (source: Source, text: Text)`
+- `_source(source: Source) : optional (subject: String, part: String)`
+- `_reference(reference: Reference) : optional (reference: Reference, source: Source, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes)`
+- `_references(source: Source) : many (reference: Reference, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes)`
+- `_unanswered(source: Source) : many (reference: Reference, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes)`
+- `_finished(subject: String, part: String) : optional (source: Source, text: String)`
 
 #### Instances
 
@@ -578,25 +578,25 @@ Defined in [RenderTracking](../design/concepts/RenderTracking.md), line 1.
 
 #### Actions
 
-- `begin(subject: Subject, path: Path, profile: Profile, template: TemplateName, dependencyAttempt: PositiveInteger, emissionAttempt: PositiveInteger) : return (rendering: Rendering, subject: Subject, profile: Profile, template: TemplateName, dependencyAttempt: PositiveInteger, emissionAttempt: PositiveInteger)`
+- `begin(subject: String, path: String, profile: String, template: String, dependencyAttempt: Number, emissionAttempt: Number) : returns (rendering: Rendering, subject: String, profile: String, template: String, dependencyAttempt: Number, emissionAttempt: Number)`
   - Refuses `INVALID_TEXT`: Rendering subjects, paths, profile names, template names, and failure reasons must be well-formed text.
   - Refuses `INVALID_ATTEMPT`: Rendering attempts require valid dependency and emission attempt identities.
   - Refuses `STALE_ATTEMPT`: This rendering owner-attempt pair is stale or inconsistent.
-- `completeBody(rendering: Rendering) : return (rendering: Rendering, subject: Subject, transitioned: Flag)`
+- `completeBody(rendering: Rendering) : returns (rendering: Rendering, subject: String, transitioned: Flag)`
   - Refuses `RENDERING_NOT_FOUND`: There is no such rendering attempt.
-- `completeLayout(rendering: Rendering) : return (rendering: Rendering, subject: Subject, transitioned: Flag)`
+- `completeLayout(rendering: Rendering) : returns (rendering: Rendering, subject: String, transitioned: Flag)`
   - Refuses `RENDERING_NOT_FOUND`: There is no such rendering attempt.
   - Refuses `STAGE_NOT_READY`: The rendering attempt has not reached the required stage.
-- `fail(rendering: Rendering, reason: Text) : return (rendering: Rendering, subject: Subject, transitioned: Flag)`
+- `fail(rendering: Rendering, reason: String) : returns (rendering: Rendering, subject: String, transitioned: Flag)`
   - Refuses `RENDERING_NOT_FOUND`: There is no such rendering attempt.
   - Refuses `INVALID_TEXT`: Rendering subjects, paths, profile names, template names, and failure reasons must be well-formed text.
 
 #### Queries
 
-- `_attempt(rendering: Rendering) : optional (subject: Subject, path: Path, profile: Profile, template: TemplateName, stage: Stage, failure?: Text, dependencyAttempt: PositiveInteger, emissionAttempt: PositiveInteger)`
-- `_active(rendering: Rendering) : optional (subject: Subject, path: Path, profile: Profile, template: TemplateName, stage: Stage, failure?: Text, dependencyAttempt: PositiveInteger, emissionAttempt: PositiveInteger)`
-- `_latest(subject: Subject) : optional (rendering: Rendering, path: Path, profile: Profile, template: TemplateName, stage: Stage, failure?: Text, dependencyAttempt: PositiveInteger, emissionAttempt: PositiveInteger)`
-- `_all() : many (rendering: Rendering, subject: Subject, path: Path, profile: Profile, template: TemplateName, stage: Stage, failure?: Text, dependencyAttempt: PositiveInteger, emissionAttempt: PositiveInteger)`
+- `_attempt(rendering: Rendering) : optional (subject: String, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
+- `_active(rendering: Rendering) : optional (subject: String, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
+- `_latest(subject: String) : optional (rendering: Rendering, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
+- `_all() : many (rendering: Rendering, subject: String, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
 
 #### Instances
 
@@ -608,19 +608,19 @@ Defined in [Routing](../design/concepts/Routing.md), line 1.
 
 #### Actions
 
-- `claim(owner: Owner, address: Address) : return (claim: Claim, address: Address, changed: Flag)`
+- `claim(owner: String, address: String) : returns (claim: Claim, address: String, changed: Flag)`
   - Refuses `INVALID_OWNER`: An owner must be a well-formed text identity.
   - Refuses `INVALID_ADDRESS`: An address must be a canonical site-absolute path.
   - Refuses `ADDRESS_TAKEN`: Another owner has already claimed this address.
-- `release(owner: Owner) : return (claim: Claim, address: Address)`
+- `release(owner: String) : returns (claim: Claim, address: String)`
   - Refuses `INVALID_OWNER`: An owner must be a well-formed text identity.
   - Refuses `NOT_CLAIMED`: This owner has claimed no address.
 
 #### Queries
 
-- `_address(owner: Owner) : optional (address: Address)`
-- `_owner(address: Address) : optional (owner: Owner)`
-- `_claims() : many (owner: Owner, address: Address)`
+- `_address(owner: String) : optional (address: String)`
+- `_owner(address: String) : optional (owner: String)`
+- `_claims() : many (owner: String, address: String)`
 
 #### Instances
 
@@ -632,20 +632,20 @@ Defined in [Serving](../design/concepts/Serving.md), line 1.
 
 #### Actions
 
-- `open(host: Text, port: Port) : return (server: Server, host: Text, port: Port)`
+- `open(host: String, port: Number) : returns (server: Server, host: String, port: Number)`
   - Refuses `INVALID_SERVER`: A server needs a host and a port between 0 and 65535.
   - Refuses `ADDRESS_UNAVAILABLE`: This address could not be listened on.
-- `serveDirectory(server: Server, directory: Path) : return (server: Server, directory: Path, readers: Number)`
+- `serveDirectory(server: Server, directory: String) : returns (server: Server, directory: String, readers: Number)`
   - Refuses `SERVER_NOT_OPEN`: There is no such open server.
   - Refuses `INVALID_PUBLICATION`: A publication needs a well-formed, non-empty directory path.
   - Refuses `PUBLICATION_UNAVAILABLE`: This published directory could not be served.
-- `close(server: Server) : return (server: Server)`
+- `close(server: Server) : returns (server: Server)`
   - Refuses `SERVER_NOT_FOUND`: There is no such server.
   - Refuses `SERVER_CLOSE_FAILED`: This server could not be closed.
 
 #### Queries
 
-- `_server(server: Server) : optional (host: Text, port: Port, state: State, directory: Path | null)`
+- `_server(server: Server) : optional (host: String, port: Number, state: State, directory: String | null)`
 - `_readers(server: Server) : one (readers: Number)`
 
 #### Instances
@@ -658,18 +658,18 @@ Defined in [Templating](../design/concepts/Templating.md), line 1.
 
 #### Actions
 
-- `define(name: Name, source: JavaScriptString) : return (template: Template, changed: Flag)`
+- `define(name: String, source: String) : returns (template: Template, changed: Flag)`
   - Refuses `TEMPLATE_NAME_TAKEN`: Another source already owns this template name.
   - Refuses `TEMPLATE_SYNTAX`: This Liquid template cannot be parsed.
   - Refuses `UNSUPPORTED_TEMPLATE`: This Liquid feature is unsupported because its dependencies or escaping cannot be determined.
-- `register(name: Name, source: JavaScriptString, origin: Origin) : return (template: Template, changed: Flag)`
+- `register(name: String, source: String, origin: String) : returns (template: Template, changed: Flag)`
   - Refuses `INVALID_TEMPLATE_ORIGIN`: A template origin must be well-formed text.
   - Refuses `TEMPLATE_NAME_TAKEN`: Another source already owns this template name.
   - Refuses `TEMPLATE_SYNTAX`: This Liquid template cannot be parsed.
   - Refuses `UNSUPPORTED_TEMPLATE`: This Liquid feature is unsupported because its dependencies or escaping cannot be determined.
-- `forget(name: Name) : return (template: Template)`
+- `forget(name: String) : returns (template: Template)`
   - Refuses `TEMPLATE_NOT_FOUND`: There is no such template.
-- `renderSource(subject: Subject, source: JavaScriptString, context: Values, trusted: Paths, sourceName?: Name, sourceLine?: PositiveInteger) : return (filling: Filling, output: JavaScriptString)`
+- `renderSource(subject: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (filling: Filling, output: String)`
   - Refuses `TEMPLATE_SYNTAX`: This Liquid template cannot be parsed.
   - Refuses `UNSUPPORTED_TEMPLATE`: This Liquid feature is unsupported because its dependencies or escaping cannot be determined.
   - Refuses `INVALID_TRUSTED_PATH`: A trusted path must contain one or more literal string segments.
@@ -678,7 +678,7 @@ Defined in [Templating](../design/concepts/Templating.md), line 1.
   - Refuses `RECURSIVE_TEMPLATE`: The template dependency tree is recursive.
   - Refuses `UNDEFINED_VARIABLE`: This Liquid template reads a context value that is not defined.
   - Refuses `TEMPLATE_FAILED`: This Liquid template could not be evaluated.
-- `renderTemplate(template: Template, subject: Subject, context: Values, trusted: Paths) : return (rendering: Rendering, output: JavaScriptString)`
+- `renderTemplate(template: Template, subject: String, context: Values, trusted: Paths) : returns (rendering: Rendering, output: String)`
   - Refuses `TEMPLATE_NOT_FOUND`: There is no such template.
   - Refuses `INVALID_TRUSTED_PATH`: A trusted path must contain one or more literal string segments.
   - Refuses `INVALID_TRUSTED_VALUE`: A trusted path must name a string in the supplied context.
@@ -686,21 +686,21 @@ Defined in [Templating](../design/concepts/Templating.md), line 1.
   - Refuses `RECURSIVE_TEMPLATE`: The template dependency tree is recursive.
   - Refuses `UNDEFINED_VARIABLE`: This Liquid template reads a context value that is not defined.
   - Refuses `TEMPLATE_FAILED`: This Liquid template could not be evaluated.
-- `attemptSource(subject: Subject, source: JavaScriptString, context: Values, trusted: Paths, sourceName?: Name, sourceLine?: PositiveInteger) : return (status: AttemptStatus, filling?: Filling, output?: JavaScriptString, code?: Code, message?: Text, source?: DiagnosticSource, line?: PositiveInteger, column?: PositiveInteger)`
-- `attemptTemplate(channel: Channel, template: Template, subject: Subject, context: Values, trusted: Paths) : return (status: AttemptStatus, rendering?: Rendering, output?: JavaScriptString, code?: Code, message?: Text, source?: DiagnosticSource, line?: PositiveInteger, column?: PositiveInteger)`
+- `attemptSource(subject: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (status: AttemptStatus, filling?: Filling, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)`
+- `attemptTemplate(channel: String, template: Template, subject: String, context: Values, trusted: Paths) : returns (status: AttemptStatus, rendering?: Rendering, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)`
 
 #### Queries
 
-- `_template(name: Name) : optional (template: Template, digest: Digest)`
-- `_uses(owner: Owner) : many (used: Name)`
-- `_tree(owner: Owner) : many (used: Name)`
-- `_usedBy(name: Name) : many (owner: Owner)`
+- `_template(name: String) : optional (template: Template, digest: String)`
+- `_uses(owner: Owner) : many (used: String)`
+- `_tree(owner: Owner) : many (used: String)`
+- `_usedBy(name: String) : many (owner: Owner)`
 - `_reads(owner: Owner) : many (path: Keys)`
-- `_failure(subject: Subject) : optional (code: Code, message: Text, templateName?: Name, line?: PositiveInteger, column?: PositiveInteger)`
-- `_failureLocation(subject: Subject, fallbackSource: DiagnosticSource) : optional (source: DiagnosticSource, line?: PositiveInteger, column?: PositiveInteger)`
-- `_filling(subject: Subject) : optional (filling: Filling, output: JavaScriptString)`
-- `_rendering(template: Template, subject: Subject) : optional (rendering: Rendering, output: JavaScriptString)`
-- `_of(rendering: Rendering) : optional (template: Template, subject: Subject, output: JavaScriptString)`
+- `_failure(subject: String) : optional (code: Code, message: String, templateName?: String, line?: Number, column?: Number)`
+- `_failureLocation(subject: String, fallbackSource: String) : optional (source: String, line?: Number, column?: Number)`
+- `_filling(subject: String) : optional (filling: Filling, output: String)`
+- `_rendering(template: Template, subject: String) : optional (rendering: Rendering, output: String)`
+- `_of(rendering: Rendering) : optional (template: Template, subject: String, output: String)`
 
 #### Instances
 
@@ -712,23 +712,23 @@ Defined in [Transcoding](../design/concepts/Transcoding.md), line 1.
 
 #### Actions
 
-- `ingest(subject: Subject, content: Bytes) : return (original: Original, digest: Digest, format: Format, width: Number, height: Number, animated: Flag, changed: Flag)`
+- `ingest(subject: String, content: Bytes) : returns (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag, changed: Flag)`
   - Refuses `INVALID_SUBJECT`: An image subject must be well-formed text.
   - Refuses `UNREADABLE_IMAGE`: These bytes are not a fully readable image.
   - Refuses `UNSUPPORTED_SOURCE_FORMAT`: The source image format is not supported.
-- `generateRenditions(original: Original, widths: Widths, formats: Formats) : return (original: Original, count: Number, derived: Number, changed: Flag)`
+- `generateRenditions(original: Original, widths: Widths, formats: Formats) : returns (original: Original, count: Number, derived: Number, changed: Flag)`
   - Refuses `ORIGINAL_NOT_FOUND`: There is no such image.
   - Refuses `INVALID_WIDTHS`: Widths must be positive safe integers.
   - Refuses `UNSUPPORTED_FORMAT`: A rendition format is unsupported or unavailable.
   - Refuses `RENDITION_FAILED`: A requested image rendition could not be produced.
-- `removeSource(subject: Subject) : return (subject: Subject, count: Number)`
+- `removeSource(subject: String) : returns (subject: String, count: Number)`
   - Refuses `INVALID_SUBJECT`: An image subject must be well-formed text.
 
 #### Queries
 
-- `_original(subject: Subject) : optional (original: Original, digest: Digest, format: Format, width: Number, height: Number, animated: Flag)`
-- `_renditions(original: Original) : many (rendition: Rendition, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: Digest, extension: Extension, name: Name, mediaType: MediaType, fallback: Flag, content: Bytes)`
-- `_rendition(rendition: Rendition) : optional (original: Original, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: Digest, extension: Extension, name: Name, mediaType: MediaType, fallback: Flag)`
+- `_original(subject: String) : optional (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag)`
+- `_renditions(original: Original) : many (rendition: Rendition, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: String, extension: Extension, name: String, mediaType: MediaType, fallback: Flag, content: Bytes)`
+- `_rendition(rendition: Rendition) : optional (original: Original, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: String, extension: Extension, name: String, mediaType: MediaType, fallback: Flag)`
 
 #### Instances
 
@@ -740,22 +740,22 @@ Defined in [Watching](../design/concepts/Watching.md), line 1.
 
 #### Actions
 
-- `open(directory: Path, settling: Duration, excluded: Path, prefix: Path) : return (watch: Watch)`
+- `open(directory: String, settling: Number, excluded: String, prefix: String) : returns (watch: Watch)`
   - Refuses `INVALID_WATCH`: A watch needs a directory and a positive settling duration.
   - Refuses `DIRECTORY_MISSING`: This required directory is missing.
   - Refuses `DIRECTORY_UNSUPPORTED`: This required location must be a directory that is not a symbolic link.
   - Refuses `DIRECTORY_UNOBSERVABLE`: This directory could not be observed.
-- `waitForChange(watch: Watch, within: Duration) : return (changed: Flag, watching: Flag)`
+- `waitForChange(watch: Watch, within: Number) : returns (changed: Flag, watching: Flag)`
   - Refuses `WATCH_NOT_FOUND`: There is no such watch.
   - Refuses `INVALID_WATCH`: A watch needs a directory and a positive settling duration.
   - Refuses `WATCH_FAILED`: The host watch stopped unexpectedly.
-- `close(watch: Watch) : return (watch: Watch)`
+- `close(watch: Watch) : returns (watch: Watch)`
   - Refuses `WATCH_NOT_FOUND`: There is no such watch.
 
 #### Queries
 
-- `_watch(watch: Watch) : optional (directory: Path, settling: Duration, state: State)`
-- `_excluded(watch: Watch) : many (path: Path)`
+- `_watch(watch: Watch) : optional (directory: String, settling: Number, state: State)`
+- `_excluded(watch: Watch) : many (path: String)`
 - `_open() : many (watch: Watch)`
 
 #### Instances

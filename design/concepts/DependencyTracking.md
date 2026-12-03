@@ -24,169 +24,160 @@ after settlement extends the retained graph without reopening an attempt; this
 allows independently scheduled tracking reactions to finish after the reaction
 that settles the result.
 
-The concept retains this value vocabulary and its constraints:
-
-`Subject = Text` An opaque result key.
-
-`Input = Text` An opaque dependency key in the same namespace as Subject.
-
-`State = "building" | "current" | "stale"`
-
-Text is a well-formed Unicode string. Subjects and inputs are opaque Text in one shared namespace: an input may also be the subject of a result, which is how invalidation travels from one result to another. DependencyTracking does not require an input to have its own result.
-
-Result and use identities are deterministic, collision-free encodings of their keys. Repeated begins, repeated dependency records, and removeResult followed by beginAttempt reuse those identities. Replacing a result's input set keeps its result identity; removing one input and adding another removes the old use and returns a different use identity.
-
-A reason is the immediate input through which a result was first reached by the invalidation that made it stale. Direct dependents therefore name the invalidated input; transitive dependents name another result's subject. An already-stale result keeps its earlier reason. A stale result keeps that reason while it is retried and after it settles, so inspection can report why the latest recomputation happened. Beginning a current result explicitly clears the previous reason.
-
 ## Types
 
 ```types
+opaque State
+  One of `"building"`, `"current"`, or `"stale"`.
 ```
 
 ## State
 
 ```state
 a set of Results with
-  a subject Subject
+  a subject String
   a state State
-  an optional reason Input
-  an attempt PositiveInteger
+  an optional reason String
+  an attempt Number
   a settled Flag
-  a provisionalInputs set of Input
+  a provisionalInputs set of String
 
 a set of Uses with
   a result Result
-  an input Input
+  an input String
 
 Rule: result-and-use-keys: At most one Result exists per Subject, and at most one Use exists per Result and Input.
+Rule: shared-text-namespace: Subjects and inputs are opaque well-formed Unicode strings (`Text`) in one shared namespace, so an input may also be the subject of a result without requiring every input to have its own result; attempt numbers are positive safe integers.
+Rule: stable-identities: Result and Use identities are deterministic, collision-free encodings of their keys; repeated begins, repeated dependency records, and removeResult followed by beginAttempt reuse those identities, replacing a result's input set keeps its result identity, and removing one input and adding another removes the old use and returns a different use identity.
+Rule: invalidation-reason: A reason is the immediate input through which a result was first reached by the invalidation that made it stale (so direct dependents name the invalidated input and transitive dependents name another result's subject); an already-stale result keeps its earlier reason, a stale result keeps that reason while retried and after it settles, and beginning a current result explicitly clears the previous reason.
 ```
 
 ## Actions
 
 ```actions
-beginAttempt(subject: Subject) : return (result: Result, attempt: Number)
+beginAttempt(subject: String) : returns (result: Result, attempt: Number)
   where subject is not Text
   then
-    refuse INVALID_TEXT "Subjects and inputs must be well-formed text."
+    refuses INVALID_TEXT "Subjects and inputs must be well-formed text."
   where no result has subject
   then
     add a result with no uses or reason, start an empty attempt, set it to building, and return it
-    return result, attempt
+    returns result, attempt
   where a result has subject and its attempt number is exhausted
   then
-    return result, attempt
+    returns result, attempt
   where true
   then
-    refuse ATTEMPT_EXHAUSTED "No further computation attempt can be represented."
+    refuses ATTEMPT_EXHAUSTED "No further computation attempt can be represented."
   where a result has subject and another attempt can be represented
   then
     discard its uncommitted attempt, retain its uses from the latest settlement if any,
     clear its reason if it was current, start an empty attempt, set it to building, and return it
-    return result, attempt
+    returns result, attempt
 
-recordDependency(subject: Subject, attempt: Number, input: Input) : return (use: Use)
+recordDependency(subject: String, attempt: Number, input: String) : returns (use: Use)
   where subject or input is not Text
   then
-    refuse INVALID_TEXT "Subjects and inputs must be well-formed text."
+    refuses INVALID_TEXT "Subjects and inputs must be well-formed text."
   where no result for subject is building or current
   then
-    refuse NOT_BUILDING "This result is not being computed."
+    refuses NOT_BUILDING "This result is not being computed."
   where attempt is not the result's current attempt
   then
-    refuse STALE_ATTEMPT "This computation attempt is no longer active."
+    refuses STALE_ATTEMPT "This computation attempt is no longer active."
   where a result for subject is building
   then
     add input to its active attempt if none exists and return its use
-    return use
+    returns use
   where a result for subject is current
   then
     add input to its retained uses if none exists and return its use
-    return use
+    returns use
 
-settleAttempt(subject: Subject, attempt: Number) : return (result: Result)
+settleAttempt(subject: String, attempt: Number) : returns (result: Result)
   where subject is not Text
   then
-    refuse INVALID_TEXT "Subjects and inputs must be well-formed text."
+    refuses INVALID_TEXT "Subjects and inputs must be well-formed text."
   where no result for subject is building
   then
-    refuse NOT_BUILDING "This result is not being computed."
+    refuses NOT_BUILDING "This result is not being computed."
   where attempt is not the result's current attempt
   then
-    refuse STALE_ATTEMPT "This computation attempt is no longer active."
+    refuses STALE_ATTEMPT "This computation attempt is no longer active."
   where a result for subject is building
   then
     replace its retained uses atomically with its active attempt's inputs, set it to current,
     retain its reason, and return it
-    return result
+    returns result
 
-abandonAttempt(subject: Subject, attempt: Number) : return (result: Result)
+abandonAttempt(subject: String, attempt: Number) : returns (result: Result)
   where subject is not Text
   then
-    refuse INVALID_TEXT "Subjects and inputs must be well-formed text."
+    refuses INVALID_TEXT "Subjects and inputs must be well-formed text."
   where no result for subject is building
   then
-    refuse NOT_BUILDING "This result is not being computed."
+    refuses NOT_BUILDING "This result is not being computed."
   where attempt is not the result's current attempt
   then
-    refuse STALE_ATTEMPT "This computation attempt is no longer active."
+    refuses STALE_ATTEMPT "This computation attempt is no longer active."
   where a result for subject is building
   then
     discard its provisional inputs, retain its last successful graph, and make it stale
-    return result
+    returns result
 
-invalidate(input: Input) : return (input: Input, count: Number)
+invalidate(input: String) : returns (input: String, count: Number)
   where input is not Text
   then
-    refuse INVALID_TEXT "Subjects and inputs must be well-formed text."
+    refuses INVALID_TEXT "Subjects and inputs must be well-formed text."
   where true
   then
     visit every direct and transitive dependent through Uses by shortest path, including through already-stale Results
     break equal-length paths by the reaching Input lowest in UTF-8 byte order
     set each visited result that is not stale to stale with the reaching input as its reason
-    return input, count
+    returns input, count
 
-removeResult(subject: Subject) : return (result: Result)
+removeResult(subject: String) : returns (result: Result)
   where subject is not Text
   then
-    refuse INVALID_TEXT "Subjects and inputs must be well-formed text."
+    refuses INVALID_TEXT "Subjects and inputs must be well-formed text."
   where true
   then
     remove the result, its retained uses, and its active attempt if present
     do not mark dependent Results stale
-    return result
+    returns result
 ```
 
 ## Queries
 
 ```queries
-_state (subject: Subject) : one (state: State)
+_state (subject: String) : one (state: State)
   Returns stale for an unknown or non-Text Subject. This virtual answer means no
   current result exists and does not add a row to _stale. No query row contains
   a mutable value.
 
-_current (subject: Subject) : optional (result: Result)
+_current (subject: String) : optional (result: Result)
   Returns a row only for a current Result. An unknown or non-Text Subject, or a
   retained Result in another state, returns no row.
 
-_attempt (subject: Subject) : optional (attempt: Number)
+_attempt (subject: String) : optional (attempt: Number)
   Returns the attempt for every retained Result. An unknown or non-Text Subject
   returns no row.
 
-_reason (subject: Subject) : optional (reason: Input)
+_reason (subject: String) : optional (reason: String)
   Returns a row only when the retained Result has a reason. An unknown or
   non-Text Subject returns no row.
 
-_stale () : many (subject: Subject, reason: Input)
+_stale () : many (subject: String, reason: String)
   Lists only stale Results that have a reason, in ascending UTF-8 byte order by
   subject.
 
-_uses (subject: Subject) : many (input: Input)
+_uses (subject: String) : many (input: String)
   Returns the visible input graph. While a replacement is building or stale,
   this is the retained graph and excludes provisional inputs. Before the first
   settlement, it is the most recent attempt's inputs. Inputs are in ascending
   UTF-8 byte order. An unknown or non-Text Subject returns no rows.
 
-_dependents (input: Input) : many (subject: Subject)
+_dependents (input: String) : many (subject: String)
   Uses the same visible graph as _uses; invalidate follows this graph's transitive
   closure. Subjects are in ascending UTF-8 byte order. A non-Text Input returns
   no rows.

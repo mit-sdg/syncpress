@@ -1,14 +1,12 @@
 # Concept Specification Format
 
-Each `spec.md` is the readable contract for one concept. It uses Markdown for
-the document and small fenced notations for types, state, actions, queries, and
+Each Markdown file in `design/concepts/` is the readable contract for one
+concept. It uses small fenced notations for types, state, actions, queries, and
 the few rules that do not fit an operation.
 
-The sync engine parses action and query signatures and preserves their
-reader-facing descriptions. It retains `Types` and `Contracts` as documentation
-for tooling and generated read-back; `State` remains source-only. Keep every
-notation regular, but prefer a short, clear statement over a more elaborate
-schema.
+Sync-engine 1.2 checks type declarations, state structure, and operation
+signatures. Keep the notation regular, but prefer a short, clear statement
+over a more elaborate schema when explaining what a concept guarantees.
 
 ## Sections
 
@@ -29,42 +27,40 @@ in `Queries`.
 Every concept declares state, including a concept whose state is small. The
 `State` section contains one Simple State Form (SSF) fence and no other prose.
 
-## Shared Types
+## Types
 
-These types are available in every specification:
+The type namespace is closed. The built-in SSF primitives are `Number`,
+`String`, `Flag`, `Date`, and `DateTime`. State declarations can introduce
+concept-owned identities; do not redeclare them in `types`. Declare other
+named types in a `types` fence:
 
-`Text`
-: A well-formed Unicode string. Empty text is allowed unless a local type says
-  otherwise.
+```types
+external Author
+  An identity bound by the application to the author type it uses.
 
-`JavaScriptString`
-: Any JavaScript string, including one containing lone surrogates.
+Status is PENDING or COMPLETE
 
-`Flag`
-: `true` or `false`.
+opaque Location
+  A record with a source name and, when known, a one-based source line.
+```
 
-`Bytes`
-: A finite byte sequence. The type alone does not imply copying or ownership.
+Use `external` for a type bound by the application, `opaque` for a locally
+specified value whose structure is described in prose, and `Name is A or B`
+for an enumeration. A declaration begins at the left margin. Indented text is
+a short semantic definition, not implementation commentary. Opaque types can
+describe records, collections, or alternatives; state their observable rules
+for shape, order, duplicates, or ownership when those rules matter.
 
-`Number`
-: A finite JavaScript number. Use a local refinement when an integer, sign, or
-  range is part of the contract.
+Do not declare primitive refinements. Use `String` or `Number` on the field
+and state requirements such as well-formed Unicode, non-empty text, or a
+positive safe integer in the owning action branches. Names such as `Path` or
+`Bytes` have no shared meaning; declare them locally when needed.
 
-`SafeInteger`, `NonnegativeInteger`, and `PositiveInteger`
-: Safe integers with the indicated range.
-
-`null` and `undefined`
-: The corresponding JavaScript values.
-
-`List<T>`
-: A finite dense sequence. Order and duplicates are significant.
-
-`Set<T>`
-: A finite collection of distinct values. No order is implied.
-
-`Map<K, V>`
-: A finite mapping. A local definition supplies observable key and ordering
-  rules.
+When a value grammar or fixed correspondence needs several paragraphs or a
+table, put that explanation after the `types` fence in the same section. Keep
+the declaration sufficient to identify the type being explained. Use distinct
+names when concepts use a broad word differently. Give a reused record shape
+an opaque name; keep a short, one-use result row inline.
 
 These forms are distinct:
 
@@ -80,48 +76,6 @@ mean absence unless the action says otherwise.
 An `optional` query returns zero or one row. It does not make the fields of a
 returned row optional.
 
-There are no shared `Source`, `Path`, `Address`, `Value`, or `Format` types.
-Each concept defines the meaning it uses.
-
-## Types
-
-A `types` fence defines local scalar, parameter, record, collection, union, and
-external types. A declaration begins at the left margin. Indented text is a
-short semantic definition, not implementation commentary.
-
-```types
-Subject = parameter
-  An opaque identity supplied by the application.
-
-Status = "pending" | "complete"
-
-Names = List<Text>
-
-Location = record
-  source: Text
-  line?: PositiveInteger
-
-Item = identity
-  An opaque identity whose stability is defined by the local contract.
-
-Handle = external
-  A host handle retained until close returns.
-```
-
-`parameter` means an opaque value allocated outside the concept. `external`
-means a host or library value whose relevant behavior is stated locally.
-`identity` means an opaque concept value whose derivation is not exposed. Object
-types introduced by SSF declarations are also identities and need not be
-redeclared.
-
-When a value grammar or fixed correspondence needs several paragraphs or a
-table, put that explanation after the `types` fence in the same section. Keep
-the declaration sufficient to identify the type being explained.
-
-Define every other capitalized type used by state, actions, or queries. Use
-semantic names when two concepts use a broad word differently. Name a repeated
-or wide result row as a record; keep a short one-use row inline.
-
 ## State
 
 State uses the SSF grammar described in [Concept State: Simple State
@@ -129,18 +83,22 @@ Form](https://github.com/61040-fa25/conceptbox/blob/main/design/background/detai
 For example:
 
 ```state
-a set of Items with
-  a name Text
-  a status of PENDING or COMPLETE
+a set of Notes with
+  an author Author
+  a text String
+  a status Status
+  an optional location Location
 
-an element Settings with
+a Settings with
   an enabled Flag
 ```
 
-Use `set` for a collection and `element` only for an exactly-one singleton. Use
-`optional` for an optional scalar relation, `set of` for an unordered
-multi-valued relation, and `seq of` for an ordered relation. Enumeration values
-are uppercase.
+Use `a set of Types` for a collection and `a Type` or `an Type` for an
+exactly-one singleton. Indent fields and give them explicit names beginning
+with a lowercase letter: in `a text String`, `text` is the field name and
+`String` is its type. Use `optional` for an optional scalar relation, `set of`
+for an unordered multi-valued relation, and `seq of` for an ordered relation.
+Enumeration values are uppercase.
 
 SSF describes sets and relations, not storage containers or navigation costs.
 Uniqueness beyond SSF multiplicity, identity stability, and other invariants go
@@ -151,13 +109,14 @@ in `Contracts` only when action behavior does not already make them clear.
 Actions retain the sync-engine notation:
 
 ```actions
-write (subject: Subject, text: Text) : return (note: Note)
-  where text is invalid
+write (author: Author, text: String) : returns (note: Note)
+  where text is not well-formed Unicode
   then
-    refuse INVALID_TEXT "A note must be well-formed text."
+    refuses INVALID_TEXT "A note must be well-formed text."
+  where text is well-formed Unicode
   then
-    add a Note for subject with text
-    return it
+    add a Note for author with text and status PENDING
+    returns note
 ```
 
 Write conditions, state changes, and returns in execution order. Branch order is
@@ -165,9 +124,8 @@ the validation order when more than one condition applies. State whether a
 refusal changes state when it is not failure-atomic. Refusal codes and messages
 are externally observable.
 
-An `otherwise` line may introduce the final branch when naming its positive
-condition would repeat every preceding condition. Its body follows directly;
-do not add a second `then` line.
+Give each alternative its own `where` condition and `then` block, with
+`returns` or `refuses` as the last line of the block.
 
 Keep lifecycle transitions in action bodies. A short explanation may precede
 the fence when several branches share a grammar or external mechanism that would
@@ -178,11 +136,11 @@ otherwise be repeated.
 Each query has a signature followed by a short informal description:
 
 ```queries
-_note (note: Note) : optional (subject: Subject, text: Text)
+_note (note: Note) : optional (author: Author, text: String)
   Returns no row for an unknown Note.
 
-_notes (subject: Subject) : many (note: Note, text: Text)
-  Returns the Subject's Notes in creation order.
+_notes (author: Author) : many (note: Note, text: String)
+  Returns the author's Notes in creation order.
 ```
 
 Describe lookup behavior, ordering, absence, copies, and relationships that the

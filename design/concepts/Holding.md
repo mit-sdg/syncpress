@@ -12,15 +12,14 @@ requests an interrupt; the hold is released and returns `interrupt`, and no
 process listener remains. A later hold waits independently and returns
 `terminate` when she makes that request.
 
-The concept retains this value vocabulary and its constraints:
-
-`Reason = "interrupt" | "terminate"`
-
-`State = "holding" | "released"`
-
 ## Types
 
 ```types
+opaque Reason
+  One of `"interrupt"` or `"terminate"`.
+
+opaque State
+  One of `"holding"` or `"released"`.
 ```
 
 ## State
@@ -34,14 +33,14 @@ a set of Holds with
 ## Actions
 
 ```actions
-awaitStop() : return (hold: Hold, reason: Reason)
+awaitStop() : returns (hold: Hold, reason: Reason)
   where true
   then
     add a holding Hold and install its independent interrupt and terminate listeners
     if listener setup faults, remove the attempted Hold and propagate the host failure
     wait for the first request received by those listeners
     make the Hold released, remove its listeners, and return the request Reason
-    return hold, reason
+    returns hold, reason
 ```
 
 ## Queries
@@ -51,6 +50,6 @@ _hold (hold: Hold) : optional (state: State, reason: Reason | null)
   Returns no row for an unknown Hold and continues to return a row after
   release. The reason is null while the Hold is holding.
 
-_holding () : one (holding: NonnegativeInteger)
+_holding () : one (holding: Number)
   Reports the number of Holds in the holding state.
 ```

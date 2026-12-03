@@ -16,75 +16,73 @@ her ordinary output and a warning to her error output, then selects exit status
 status are refused. Supplying an explicit word list instead makes the same
 interaction available to an embedding host.
 
-The concept retains this value vocabulary and its constraints:
-
-`Arguments = List<Text>` An ordinary dense list with no extra properties.
-
-`Stream = "output" | "error"`
-
-`ExitCode = SafeInteger` An integer from 0 through 255 inclusive.
-
 ## Types
 
 ```types
+opaque Arguments
+  An ordinary dense list of well-formed Unicode strings (`List<String>`) with no extra properties.
+  Empty strings are allowed.
+
+opaque Stream
+  One of `"output"` or `"error"`.
 ```
 
 ## State
 
 ```state
-an element Invocation with
+an Invocation with
   an optional words Arguments
-  an optional code ExitCode
+  an optional code Number
 ```
 
 ## Actions
 
 ```actions
-captureArguments(arguments: Arguments | null) : return (words: Arguments)
+captureArguments(arguments: Arguments | null) : returns (words: Arguments)
   where arguments is null
   then
     read the process arguments after its executable and script names
     produce a copy
-    return words
+    returns words
   where present arguments or the read process arguments are not an ordinary dense list of well-formed text values
   then
-    refuse INVALID_ARGUMENTS "Arguments must be an ordinary dense list of text values."
+    refuses INVALID_ARGUMENTS "Arguments must be an ordinary dense list of text values."
   where words were already captured and supplied arguments differ
   then
-    refuse INVOCATION_CAPTURED "This command invocation already has different words."
+    refuses INVOCATION_CAPTURED "This command invocation already has different words."
   where present arguments are valid or the invocation was already captured
   then
     retain the first words and return a copy
-    return words
+    returns words
 
-writeLine(stream: Stream, text: Text) : return (stream: Stream, text: Text)
+writeLine(stream: Stream, text: String) : returns (stream: Stream, text: String)
   where stream is not output or error
   then
-    refuse INVALID_STREAM "A command stream must be output or error."
+    refuses INVALID_STREAM "A command stream must be output or error."
   where text is not well-formed text
   then
-    refuse INVALID_TEXT "A command line must be well-formed text."
+    refuses INVALID_TEXT "A command line must be well-formed text."
   where true
   then
     write one line to the selected operator stream and return it
-    return stream, text
+    returns stream, text
 
-setExitStatus(code: ExitCode) : return (code: ExitCode, changed: Flag)
+setExitStatus(code: Number) : returns (code: Number, changed: Flag)
   where code is not a safe integer from 0 through 255
   then
-    refuse INVALID_EXIT_CODE "A command exit code must be a safe integer from 0 through 255."
+    refuses INVALID_EXIT_CODE "A command exit code must be a safe integer from 0 through 255."
   where another exit status was already selected
   then
-    refuse EXIT_SELECTED "This command invocation already has another exit status."
+    refuses EXIT_SELECTED "This command invocation already has another exit status."
   where this status was already selected
   then
     produce it with changed false
     produce it with changed true
-    return code, changed
+    returns code, changed
   where true
   then
     set and retain the process exit status without terminating the process
-    return code, changed
+    returns code, changed
 ```
 
 ## Queries
@@ -93,6 +91,6 @@ setExitStatus(code: ExitCode) : return (code: ExitCode, changed: Flag)
 _invocation () : optional (words: Arguments)
   Returns no row before capture and a copy of the captured words afterward.
 
-_outcome () : optional (code: ExitCode)
+_outcome () : optional (code: Number)
   Returns no row before an exit status is selected.
 ```
