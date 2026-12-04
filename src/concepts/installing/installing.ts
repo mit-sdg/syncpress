@@ -156,7 +156,9 @@ async function inspect(destination: string): Promise<Snapshot | undefined> {
   const directories = new Set<string>();
   async function walk(directory: string, prefix: string) {
     const children = await readdir(directory, { encoding: "buffer" });
-    for (const bytes of children) {
+    for (const entry of children) {
+      // Bun 1.3 returns plain Uint8Array entries for buffer-encoded readdir; Node and Bun 1.4 return Buffers.
+      const bytes = Buffer.isBuffer(entry) ? entry : Buffer.from(entry);
       const name = bytes.toString("utf8");
       if (!Buffer.from(name).equals(bytes)) throw new Error("A destination entry cannot be represented as Unicode text.");
       const path = prefix + name;
