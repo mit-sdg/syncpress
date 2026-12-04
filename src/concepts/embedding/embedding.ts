@@ -1,6 +1,6 @@
 import { isProxy } from "node:util/types";
 
-const INVALID_TEXT_MESSAGE = "Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.";
+const INVALID_TEXT_MESSAGE = "Alternative text must be well-formed text with no null character.";
 const INVALID_DIMENSION_MESSAGE = "Intrinsic width and height must be positive safe integers.";
 const INVALID_COUNT_MESSAGE = "Expected offer count must be a nonnegative safe integer.";
 const INVALID_ADDRESS_MESSAGE = "Image addresses must be safe site-absolute srcset addresses.";
@@ -12,61 +12,29 @@ const INVALID_ORDER_MESSAGE = "Offer order must be a nonnegative safe integer.";
 const EMBEDDING_COMPLETE_MESSAGE = "A completed embedding cannot accept a changed or additional offer.";
 const OFFER_CONFLICT_MESSAGE = "An address or format-width candidate is already used by this embedding.";
 
-export class InvalidText extends Error {
-  constructor() {
-    super(INVALID_TEXT_MESSAGE);
-  }
-}
-export class InvalidDimension extends Error {
-  constructor() {
-    super(INVALID_DIMENSION_MESSAGE);
-  }
-}
-export class InvalidCount extends Error {
-  constructor() {
-    super(INVALID_COUNT_MESSAGE);
-  }
-}
-export class InvalidAddress extends Error {
-  constructor() {
-    super(INVALID_ADDRESS_MESSAGE);
-  }
-}
-export class InvalidFormat extends Error {
-  constructor() {
-    super(INVALID_FORMAT_MESSAGE);
-  }
-}
-export class InvalidAttributes extends Error {
-  constructor() {
-    super(INVALID_ATTRIBUTES_MESSAGE);
-  }
-}
-export class EmbeddingNotFound extends Error {
+export class ProvideEmbeddingNotFound extends Error {
   constructor() {
     super(EMBEDDING_NOT_FOUND_MESSAGE);
   }
 }
-export class InvalidWidth extends Error {
-  constructor() {
-    super(INVALID_WIDTH_MESSAGE);
-  }
-}
-export class InvalidOrder extends Error {
-  constructor() {
-    super(INVALID_ORDER_MESSAGE);
-  }
-}
-export class EmbeddingComplete extends Error {
+export class ProvideEmbeddingComplete extends Error {
   constructor() {
     super(EMBEDDING_COMPLETE_MESSAGE);
   }
 }
-export class OfferConflict extends Error {
-  constructor() {
-    super(OFFER_CONFLICT_MESSAGE);
-  }
+export class WithdrawEmbeddingNotFound extends Error {
+  constructor() { super(EMBEDDING_NOT_FOUND_MESSAGE); }
 }
+
+function invalid(code: string, detail: string) {
+  return { status: "invalid" as const, code, detail };
+}
+
+type DeclareOutcome = { status: "declared" | "invalid"; embedding?: string; changed?: boolean; completed?: boolean; code?: string; detail?: string };
+type OfferOutcome = {
+  status: "provided" | "invalid"; offer?: string; embedding: string; arrived?: number; changed?: boolean; completed?: boolean; code?: string; detail?: string;
+};
+type EmbeddingFacts = Pick<Embedding, "original" | "originalFormat" | "expects"> & { arrived: number; complete: boolean };
 
 export const MEDIA_TYPE_BY_FORMAT = Object.freeze({
   avif: "image/avif",
@@ -98,7 +66,7 @@ type Embedding = {
 type OfferGroup = { format: ImageFormat; order: number; offers: Offer[] };
 type Candidate = { address: string; width: number; order: number };
 type DeclareInput = {
-  subject: unknown;
+  subject: string;
   alternative: unknown;
   width: unknown;
   height: unknown;
@@ -107,7 +75,7 @@ type DeclareInput = {
   originalFormat: unknown;
   attributes: unknown;
 };
-type OfferInput = { embedding: unknown; address: unknown; format: unknown; width: unknown; order: unknown };
+type OfferInput = { embedding: string; address: unknown; format: unknown; width: unknown; order: unknown };
 
 const encoder = new TextEncoder();
 const exactAttributes = new Set(["class", "crossorigin", "dir", "fetchpriority", "id", "lang", "referrerpolicy", "role", "sizes", "title"]);
@@ -119,14 +87,6 @@ function isText(value: unknown): value is string {
 
 function isSerializableText(value: unknown): value is string {
   return isText(value) && !value.includes("\u0000");
-}
-
-function requireText(value: unknown): asserts value is string {
-  if (!isText(value)) throw new InvalidText();
-}
-
-function requireSerializableText(value: unknown): asserts value is string {
-  if (!isSerializableText(value)) throw new InvalidText();
 }
 
 function isPositiveInteger(value: unknown): value is number {
@@ -141,20 +101,13 @@ function normalizedInteger(value: number): number {
   return Object.is(value, -0) ? 0 : value;
 }
 
-function requireAddress(value: unknown): asserts value is string {
-  if (
-    !isText(value) ||
-    value[0] !== "/" ||
-    value[1] === "/" ||
-    /[\u0000-\u0020\u007f-\u009f,"'<>`\\]/u.test(value) ||
-    /%(?![\da-f]{2})/iu.test(value)
-  ) {
-    throw new InvalidAddress();
-  }
+function isAddress(value: unknown): value is string {
+  return isText(value) && value[0] === "/" && value[1] !== "/" &&
+    !/[\u0000-\u0020\u007f-\u009f,"'<>`\\]/u.test(value) && !/%(?![\da-f]{2})/iu.test(value);
 }
 
-function requireFormat(value: unknown): asserts value is ImageFormat {
-  if (!isText(value) || !Object.hasOwn(MEDIA_TYPE_BY_FORMAT, value)) throw new InvalidFormat();
+function isFormat(value: unknown): value is ImageFormat {
+  return typeof value === "string" && Object.hasOwn(MEDIA_TYPE_BY_FORMAT, value);
 }
 
 function compareText(left: string, right: string): number {
@@ -168,7 +121,7 @@ function compareText(left: string, right: string): number {
 }
 
 function approvedAttribute(name: string, value: string): boolean {
-  if (!exactAttributes.has(name) && !/^(?:aria|data)-[a-z][a-z0-9_.:-]*$/u.test(name)) return false;
+  if (!exactAttributes.has(name) && !/^(?:aria|data)-[a-z0-9_.:-]+$/u.test(name)) return false;
   if (name === "crossorigin") return value === "" || value === "anonymous" || value === "use-credentials";
   if (name === "dir") return value === "auto" || value === "ltr" || value === "rtl";
   if (name === "fetchpriority") return value === "auto" || value === "high" || value === "low";
@@ -176,28 +129,18 @@ function approvedAttribute(name: string, value: string): boolean {
   return true;
 }
 
-function normalizeAttributes(value: unknown): readonly Attribute[] {
-  try {
-    if (value === null || typeof value !== "object" || isProxy(value)) throw new InvalidAttributes();
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) throw new InvalidAttributes();
-    const keys = Reflect.ownKeys(value);
-    if (keys.some((key) => typeof key !== "string")) throw new InvalidAttributes();
-
-    const attributes: Attribute[] = [];
-    for (const name of keys as string[]) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, name);
-      if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) throw new InvalidAttributes();
-      if (!isSerializableText(name) || !isSerializableText(descriptor.value)) throw new InvalidAttributes();
-      if (!approvedAttribute(name, descriptor.value)) continue;
-      attributes.push({ name, value: descriptor.value });
-    }
-    attributes.sort((left, right) => compareText(left.name, right.name));
-    return attributes;
-  } catch (error) {
-    if (error instanceof InvalidAttributes) throw error;
-    throw new InvalidAttributes();
+function normalizeAttributes(value: unknown): readonly Attribute[] | undefined {
+  if (value === null || typeof value !== "object" || isProxy(value)) return undefined;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return undefined;
+  const attributes: Attribute[] = [];
+  for (const name of Reflect.ownKeys(value)) {
+    if (!isSerializableText(name)) return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(value, name);
+    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor) || !isSerializableText(descriptor.value)) return undefined;
+    if (approvedAttribute(name, descriptor.value)) attributes.push({ name, value: descriptor.value });
   }
+  return attributes.sort((left, right) => compareText(left.name, right.name));
 }
 
 function equalAttributes(left: readonly Attribute[], right: readonly Attribute[]): boolean {
@@ -239,14 +182,16 @@ export class EmbeddingConcept {
   readonly #embeddingsBySubject = new Map<string, Embedding>();
   readonly #embeddingsByID = new Map<string, Embedding>();
 
-  declare({ subject, alternative, width, height, expects, original, originalFormat, attributes }: DeclareInput) {
-    requireText(subject);
-    requireSerializableText(alternative);
-    if (!isPositiveInteger(width) || !isPositiveInteger(height)) throw new InvalidDimension();
-    if (!isNonnegativeInteger(expects)) throw new InvalidCount();
-    requireAddress(original);
-    requireFormat(originalFormat);
+  constructor() {}
+
+  declare({ subject, alternative, width, height, expects, original, originalFormat, attributes }: DeclareInput): DeclareOutcome {
+    if (!isSerializableText(alternative)) return invalid("INVALID_TEXT", INVALID_TEXT_MESSAGE);
+    if (!isPositiveInteger(width) || !isPositiveInteger(height)) return invalid("INVALID_DIMENSION", INVALID_DIMENSION_MESSAGE);
+    if (!isNonnegativeInteger(expects)) return invalid("INVALID_COUNT", INVALID_COUNT_MESSAGE);
+    if (!isAddress(original)) return invalid("INVALID_ADDRESS", INVALID_ADDRESS_MESSAGE);
+    if (!isFormat(originalFormat)) return invalid("INVALID_FORMAT", INVALID_FORMAT_MESSAGE);
     const normalizedAttributes = normalizeAttributes(attributes);
+    if (normalizedAttributes === undefined) return invalid("INVALID_ATTRIBUTES", INVALID_ATTRIBUTES_MESSAGE);
     const declaration = {
       subject,
       alternative,
@@ -259,57 +204,53 @@ export class EmbeddingConcept {
     };
     const current = this.#embeddingsBySubject.get(subject);
     if (current !== undefined && sameDeclaration(current, declaration)) {
-      return { embedding: current.embedding, changed: false, completed: false };
+      return { status: "declared", embedding: current.embedding, changed: false, completed: false };
     }
 
     const embedding = current?.embedding ?? embeddingIdentity(subject);
     const record: Embedding = { embedding, ...declaration, offers: new Map<string, Offer>() };
     this.#embeddingsBySubject.set(subject, record);
     this.#embeddingsByID.set(embedding, record);
-    return { embedding, changed: true, completed: expects === 0 };
+    return { status: "declared", embedding, changed: true, completed: expects === 0 };
   }
 
-  provideCandidate({ embedding, address, format, width, order }: OfferInput) {
-    requireText(embedding);
+  provideCandidate({ embedding, address, format, width, order }: OfferInput): OfferOutcome {
     const record = this.#embeddingsByID.get(embedding);
-    if (record === undefined) throw new EmbeddingNotFound();
-    requireAddress(address);
-    requireFormat(format);
-    if (!isPositiveInteger(width) || width > record.width) throw new InvalidWidth();
-    if (!isNonnegativeInteger(order)) throw new InvalidOrder();
+    if (record === undefined) throw new ProvideEmbeddingNotFound();
+    const current = typeof address === "string" ? record.offers.get(address) : undefined;
+    if (current !== undefined && current.format === format && current.width === width && current.order === order) {
+      return { status: "provided", offer: current.offer, embedding, arrived: record.offers.size, changed: false, completed: false };
+    }
+    if (complete(record)) throw new ProvideEmbeddingComplete();
+    if (!isAddress(address)) return { embedding, ...invalid("INVALID_ADDRESS", INVALID_ADDRESS_MESSAGE) };
+    if (!isFormat(format)) return { embedding, ...invalid("INVALID_FORMAT", INVALID_FORMAT_MESSAGE) };
+    if (!isPositiveInteger(width) || width > record.width) return { embedding, ...invalid("INVALID_WIDTH", INVALID_WIDTH_MESSAGE) };
+    if (!isNonnegativeInteger(order)) return { embedding, ...invalid("INVALID_ORDER", INVALID_ORDER_MESSAGE) };
     const normalizedWidth = normalizedInteger(width);
     const normalizedOrder = normalizedInteger(order);
-
-    const current = record.offers.get(address);
-    if (current !== undefined && current.format === format && current.width === normalizedWidth && current.order === normalizedOrder) {
-      return { offer: current.offer, embedding, arrived: record.offers.size, changed: false, completed: false };
-    }
-    if (complete(record)) throw new EmbeddingComplete();
     if (
       address === record.original ||
-      (format === record.originalFormat && normalizedWidth === record.width) ||
       [...record.offers.values()].some((candidate) => candidate.address !== address && candidate.format === format && candidate.width === normalizedWidth)
     ) {
-      throw new OfferConflict();
+      return { embedding, ...invalid("OFFER_CONFLICT", OFFER_CONFLICT_MESSAGE) };
     }
 
     const offer = current?.offer ?? offerIdentity(embedding, address);
     record.offers.set(address, { offer, embedding, address, format, width: normalizedWidth, order: normalizedOrder });
     const completed = complete(record);
-    return { offer, embedding, arrived: record.offers.size, changed: true, completed };
+    return { status: "provided", offer, embedding, arrived: record.offers.size, changed: true, completed };
   }
 
-  withdraw({ subject }: { subject: unknown }) {
-    requireText(subject);
+  withdraw({ subject }: { subject: string }) {
     const record = this.#embeddingsBySubject.get(subject);
-    if (record === undefined) throw new EmbeddingNotFound();
+    if (record === undefined) throw new WithdrawEmbeddingNotFound();
     this.#embeddingsBySubject.delete(subject);
     this.#embeddingsByID.delete(record.embedding);
     return { embedding: record.embedding, count: record.offers.size };
   }
 
-  _embedding({ embedding }: { embedding: unknown }) {
-    if (!isText(embedding)) return [];
+  _embedding({ embedding }: { embedding: unknown }): Array<EmbeddingFacts & { subject: string }> {
+    if (typeof embedding !== "string") return [];
     const record = this.#embeddingsByID.get(embedding);
     return record === undefined
       ? []
@@ -323,8 +264,8 @@ export class EmbeddingConcept {
         }];
   }
 
-  _for({ subject }: { subject: unknown }) {
-    if (!isText(subject)) return [];
+  _for({ subject }: { subject: unknown }): Array<EmbeddingFacts & { embedding: string }> {
+    if (typeof subject !== "string") return [];
     const record = this.#embeddingsBySubject.get(subject);
     return record === undefined
       ? []
@@ -377,8 +318,11 @@ export class EmbeddingConcept {
       ...[...embedding.offers.values()]
         .filter((offer) => offer.format === embedding.originalFormat)
         .map(({ address, width, order }) => ({ address, width, order })),
-      { address: embedding.original, width: embedding.width, order: Number.MAX_SAFE_INTEGER },
     ];
+    // Keep the required original src without duplicating a full-width descriptor.
+    if (!fallback.some(({ width }) => width === embedding.width)) {
+      fallback.push({ address: embedding.original, width: embedding.width, order: Number.MAX_SAFE_INTEGER });
+    }
     fallback.sort((left, right) => left.width - right.width || left.order - right.order || compareText(left.address, right.address));
 
     const srcset = (candidates: readonly Candidate[]): string => candidates.map((candidate) => `${escapeAttribute(candidate.address)} ${candidate.width}w`).join(", ");
@@ -387,7 +331,7 @@ export class EmbeddingConcept {
     const sources = ordered
       .map((group) => `<source type="${MEDIA_TYPE_BY_FORMAT[group.format]}" srcset="${srcset(group.offers)}"${sourceSizes}>`)
       .join("");
-    const fallbackSet = fallback.length > 1 ? ` srcset="${srcset(fallback)}"` : "";
+    const fallbackSet = fallback.some(({ address }) => address !== embedding.original) ? ` srcset="${srcset(fallback)}"` : "";
     const preserved = embedding.attributes.map(({ name, value }) => ` ${name}="${escapeAttribute(value)}"`).join("");
     const image = `<img src="${escapeAttribute(embedding.original)}"${fallbackSet} width="${embedding.width}" height="${embedding.height}" alt="${escapeAttribute(embedding.alternative)}" loading="lazy" decoding="async"${preserved}>`;
     return `<picture>${sources}${image}</picture>`;

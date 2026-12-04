@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { computations } from "../src/concepts.ts";
-import { deploymentTransitionCompleted } from "../src/compositions/deployment-computations.ts";
 import {
   formatSyncpressBuildReport,
   formatSyncpressInspectionReport,
   formatSyncpressServerReport,
   parseSyncpressCommand,
   recognizeSyncpressCommand,
+  syncpressSessionComputations,
   SYNCPRESS_MISUSE,
   SYNCPRESS_USAGE,
 } from "../src/compositions/command-line.ts";
@@ -93,8 +93,20 @@ test("Syncpress reports are pure application wording", () => {
     .toBeUndefined();
   expect(formatSyncpressServerReport("./site", "127.0.0.1", 3000))
     .toBe("Serving ./site at http://127.0.0.1:3000/");
+  expect(formatSyncpressServerReport("./site", "::1", 3000)).toBe("Serving ./site at http://[::1]:3000/");
   expect(formatSyncpressServerReport("./site", "127.0.0.1", 0)).toBeUndefined();
   expect(formatSyncpressInspectionReport({ route: "/" })).toBe('{\n  "route": "/"\n}');
+});
+
+test("loopback normalization never relies on host name resolution", () => {
+  const { normalizeLoopbackHost, syncpressCommandPort } = syncpressSessionComputations;
+  expect(normalizeLoopbackHost({ host: "LOCALhost" })).toBe("127.0.0.1");
+  expect(normalizeLoopbackHost({ host: "::1" })).toBe("::1");
+  expect(normalizeLoopbackHost({ host: "127.4.56.255" })).toBe("127.4.56.255");
+  expect(normalizeLoopbackHost({ host: "[::1]" })).toBe("");
+  expect(syncpressCommandPort({ words: ["dev"] })).toBe(3000);
+  expect(syncpressCommandPort({ words: ["dev", "--port", "65535"] })).toBe(65535);
+  expect(syncpressCommandPort({ words: ["build"] })).toBe(0);
 });
 
 test("page rendering selection is pure application policy", () => {
@@ -140,10 +152,8 @@ test("missing local references project to prospective document and asset URLs", 
   expect(prospectiveLocalReferenceAddress("index.md", "https://example.test/page.md")).toBeUndefined();
 });
 
-test("absolute reference checking waits for the final deployment transition", () => {
-  expect(deploymentTransitionCompleted("start", { deployment: "one", completed: true })).toBe(true);
-  expect(deploymentTransitionCompleted("complete", { deployment: "one", completed: true })).toBe(true);
-  expect(deploymentTransitionCompleted("complete", { deployment: "one", work: "next", completed: false })).toBe(false);
-  expect(deploymentTransitionCompleted("prepareFeed", { deployment: "one", completed: true })).toBe(false);
-  expect(deploymentTransitionCompleted("complete", { completed: true })).toBe(false);
+test("configured feeds name the canonical route of the emitted file", () => {
+  expect(syncpressComputations.outputPathAddress({ path: "feeds/index.html" })).toBe("/feeds/");
+  expect(syncpressComputations.outputPathAddress({ path: "feed.xml" })).toBe("/feed.xml");
+  expect(syncpressComputations.addressOutputPath({ address: "/feeds/" })).toBe("feeds/index.html");
 });

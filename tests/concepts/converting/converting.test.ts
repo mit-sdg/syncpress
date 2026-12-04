@@ -1,17 +1,7 @@
-import { assemble, conceptSet } from "@mit-sdg/sync-engine/assembly";
+import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
-import {
-  ConversionFailed,
-  ConvertingConcept,
-  IncompatibleProfile,
-  InvalidConversionInput,
-  InvalidProfile,
-  InvalidSubject,
-  ProfileNotFound,
-  UnsupportedExtension,
-  UnsupportedProfileKind,
-} from "@concepts/converting/converting.ts";
-import { converting as convertingRegistration } from "@concepts/converting/registry.ts";
+import { ConvertingConcept, ConvertInvalidInput, ConvertProfileNotFound } from "@concepts/converting/converting.ts";
+import { converting as registration } from "@concepts/converting/registry.ts";
 
 const ALL_EXTENSIONS = ["tables", "footnotes", "strikethrough", "autolinks"];
 const FEATURE_SOURCE = `| A |
@@ -23,43 +13,55 @@ Gone: ~~yes~~. Visit www.example.com. Note[^One].
 [^one]: Foot note.
 `;
 
+function declared(result: ReturnType<ConvertingConcept["declareProfile"]>) {
+  const { profile, changed } = result;
+  if (result.status !== "declared" || profile === undefined || changed === undefined) throw new Error(result.detail);
+  return { ...result, profile, changed };
+}
+
 function markdown(
   converting: ConvertingConcept,
   name: string,
   extensions: string[] = [],
   raw = true,
-  separator = "<!--more-->",
   headingIds = true,
 ) {
-  return converting.declareProfile({ name, kind: "markdown", extensions, raw, headingIds, separator });
+  return declared(converting.declareProfile({ name, kind: "markdown", extensions, raw, headingIds }));
+}
+
+function convert(converting: ConvertingConcept, input: Parameters<ConvertingConcept["convert"]>[0]) {
+  const result = converting.convert(input);
+  const { output, conversion } = result;
+  if (result.status !== "converted" || output === undefined || conversion === undefined) throw new Error(result.detail);
+  return { ...result, output, conversion };
 }
 
 function output(converting: ConvertingConcept, profile: string, source: string, subject = "page", part = "body") {
-  return converting.convert({ subject, part, profile, source }).output;
+  return convert(converting, { subject, part, profile, source }).output;
 }
 
 test("its principle: explicit profiles convert cached, independent subject parts", () => {
+  expect(ConvertingConcept.length).toBe(0);
   const converting = new ConvertingConcept();
-  const declared = markdown(converting, "prose", ALL_EXTENSIONS, true, "<!--more-->");
-  const body = converting.convert({
+  const declared = markdown(converting, "prose", ALL_EXTENSIONS);
+  const body = convert(converting, {
     subject: "page",
     part: "body",
     profile: declared.profile,
     source: "# Notes\n\nBefore<!--more-->After",
   });
-  const summary = converting.convert({
+  const summary = convert(converting, {
     subject: "page",
-    part: "summary",
+    part: "excerpt",
     profile: declared.profile,
     source: "A *short* summary.",
   });
 
   expect(body.output).toBe('<h1 id="notes">Notes</h1>\n<p>Before<!--more-->After</p>\n');
-  expect(converting._excerpt({ subject: "page", part: "body" })).toEqual([
-    { conversion: body.conversion, excerpt: '<h1 id="notes">Notes</h1>\n<p>Before</p>\n' },
-  ]);
+  expect(body).toEqual({ status: "converted", conversion: expect.any(String), output: body.output });
+  expect(summary.conversion).not.toBe(body.conversion);
   expect(converting._for({ subject: "page", part: "body" })[0]?.output).toBe(body.output);
-  expect(converting._for({ subject: "page", part: "summary" })[0]?.output).toBe(summary.output);
+  expect(converting._for({ subject: "page", part: "excerpt" })[0]?.output).toBe(summary.output);
   expect(
     converting.convert({
       subject: "page",
@@ -115,6 +117,33 @@ One[^NOTE], again[^note], undefined[^missing]. ~~plain~~ www.example.com
   expect(rendered).toContain('href="#fnref-note-2"');
 });
 
+test("footnote backlinks target distinct references even when labels resemble occurrence suffixes", () => {
+  const converting = new ConvertingConcept();
+  const profile = markdown(converting, "notes", ["footnotes"]).profile;
+  const rendered = output(converting, profile, "One[^a], again[^a], two[^a-2].\n\n[^a]: First\n\n[^a-2]: Second");
+  const referenceIds = [...rendered.matchAll(/id="(fnref-[^"]+)" data-footnote-ref /g)].map((match) => match[1]);
+  const backlinks = [...rendered.matchAll(/href="#(fnref-[^"]+)" data-footnote-backref /g)].map((match) => match[1]);
+  expect(referenceIds).toHaveLength(3);
+  expect(new Set(referenceIds).size).toBe(3);
+  expect(backlinks).toEqual(referenceIds);
+});
+
+test("every footnote backlink targets a rendered reference, even with unused and nested definitions", () => {
+  const c = new ConvertingConcept();
+  const { profile } = markdown(c, "notes", ["footnotes"]);
+  const html = output(c, profile, [
+    "Start[^used].", "", "[^unused]: Hidden[^used]. Hidden too[^unused-child].",
+    "[^unused-child]: Do not render this.", "[^nested]: Nested[^used].", "[^used]: Visible[^nested].",
+  ].join("\n"));
+  expect(html).not.toContain("Hidden");
+  expect(html).not.toContain("unused-child");
+  expect(Array.from(html.matchAll(/<li id="fn-([^"]+)"/g), (match) => match[1])).toEqual(["used", "nested"]);
+  const references = Array.from(html.matchAll(/id="([^"]+)" data-footnote-ref\b/g), (match) => match[1]!);
+  const backlinks = Array.from(html.matchAll(/href="#([^"]+)" data-footnote-backref\b/g), (match) => match[1]!);
+  expect(references).toHaveLength(3);
+  expect(backlinks.sort()).toEqual(references.sort());
+});
+
 test("strikethrough is independent from tables, footnotes, and autolinks", () => {
   const converting = new ConvertingConcept();
   const profile = markdown(converting, "strike-only", ["strikethrough"]).profile;
@@ -142,13 +171,15 @@ test("bare autolinks are independent while angle autolinks remain base Markdown"
 test("all optional Markdown extensions compose without enabling task lists", () => {
   const converting = new ConvertingConcept();
   const profile = markdown(converting, "complete", ALL_EXTENSIONS).profile;
-  const rendered = output(converting, profile, `${FEATURE_SOURCE}\n- [x] remains text`);
+  const rendered = output(converting, profile, `${FEATURE_SOURCE}\n- [x] remains text\n- [X] upper case\n- [ ] unchecked`);
 
   expect(rendered).toContain("<table>");
   expect(rendered).toContain("<del>yes</del>");
   expect(rendered).toContain('href="http://www.example.com"');
   expect(rendered).toContain('class="footnotes"');
   expect(rendered).toContain("<li>[x] remains text</li>");
+  expect(rendered).toContain("<li>[X] upper case</li>");
+  expect(rendered).toContain("<li>[ ] unchecked</li>");
   expect(rendered).not.toContain('type="checkbox"');
 });
 
@@ -169,7 +200,7 @@ test("raw HTML is copied only when the Markdown profile permits it", () => {
 test("Markdown headings receive unique GitHub-style IDs unless disabled", () => {
   const converting = new ConvertingConcept();
   const enabled = markdown(converting, "with-heading-ids").profile;
-  const disabled = markdown(converting, "without-heading-ids", [], true, "", false).profile;
+  const disabled = markdown(converting, "without-heading-ids", [], true, false).profile;
   const source = [
     "# Hello, *world*!",
     "## Hello, world!",
@@ -193,14 +224,13 @@ test("Markdown headings receive unique GitHub-style IDs unless disabled", () => 
 
 test("profile kind, not profile name, selects Markdown or verbatim", () => {
   const converting = new ConvertingConcept();
-  const namedVerbatim = converting.declareProfile({
+  const namedVerbatim = declared(converting.declareProfile({
     name: "markdown",
     kind: "verbatim",
     extensions: [],
     raw: true,
     headingIds: false,
-    separator: "<!--more-->",
-  }).profile;
+  })).profile;
   const namedMarkdown = markdown(converting, "verbatim").profile;
   const source = "# {{ already_filled }}";
 
@@ -210,56 +240,45 @@ test("profile kind, not profile name, selects Markdown or verbatim", () => {
   );
 });
 
-test("verbatim preserves exact text and independently extracts an exact prefix", () => {
+test("verbatim returns exact source and does not treat any marker as a separator", () => {
   const converting = new ConvertingConcept();
-  const profile = converting.declareProfile({
-    name: "html",
-    kind: "verbatim",
-    extensions: [],
-    raw: true,
-    headingIds: false,
-    separator: "<!--more-->",
-  }).profile;
-  const source = "<p>Before</p><!--more--><p>After</p>\n";
-  const converted = converting.convert({ subject: "page", part: "html", profile, source });
-
-  expect(converted.output).toBe(source);
-  expect(converting._excerpt({ subject: "page", part: "html" })).toEqual([
-    { conversion: converted.conversion, excerpt: "<p>Before</p>" },
+  const profile = declared(converting.declareProfile({ name: "html", kind: "verbatim", extensions: [], raw: true, headingIds: false })).profile;
+  const source = "<p>Before</p><!--more--><p>{{ After }}</p>\r\n ";
+  const result = convert(converting, { subject: "page", part: "html", profile, source });
+  expect(result).toEqual({ status: "converted", conversion: expect.any(String), output: source });
+  expect(converting._for({ subject: "page", part: "html" })).toEqual([
+    { conversion: result.conversion, profile, output: source, digest: createHash("sha256").update(source).digest("hex") },
   ]);
 });
 
-test("separator absence, beginning, middle, end, repetition, and disabling are unambiguous", () => {
+test("tables preserve column alignment only when enabled", () => {
   const converting = new ConvertingConcept();
-  const profile = markdown(converting, "excerpts", [], true, "--more--").profile;
-  const cases = [
-    ["none", "Before", undefined],
-    ["beginning", "--more--After", ""],
-    ["middle", "Before--more--After", "<p>Before</p>\n"],
-    ["end", "Before--more--", "<p>Before</p>\n"],
-    ["repeated", "Before--more--Middle--more--After", "<p>Before</p>\n"],
-  ] as const;
+  const source = "| Left | Center | Right |\n| :--- | :---: | ---: |\n| 1 | 2 | 3 |\n";
+  expect(output(converting, markdown(converting, "tables", ["tables"]).profile, source)).toContain(
+    '<th align="left">Left</th>\n<th align="center">Center</th>\n<th align="right">Right</th>',
+  );
+  expect(output(converting, markdown(converting, "no-tables").profile, source)).toBe(`<p>${source.trimEnd()}</p>\n`);
+});
 
-  for (const [part, source, excerpt] of cases) {
-    const converted = converting.convert({ subject: "page", part, profile, source });
-    expect(converted.output).toContain(source);
-    expect(converting._excerpt({ subject: "page", part })).toEqual(
-      excerpt === undefined ? [] : [{ conversion: converted.conversion, excerpt }],
-    );
-  }
-
-  const disabled = markdown(converting, "no-excerpts", [], true, "").profile;
-  converting.convert({ subject: "page", part: "disabled", profile: disabled, source: "anything" });
-  expect(converting._excerpt({ subject: "page", part: "disabled" })).toEqual([]);
+test("base Markdown preserves soft breaks and angle autolinks without linking bare text", () => {
+  const converting = new ConvertingConcept();
+  const profile = markdown(converting, "base").profile;
+  expect(output(converting, profile, "one\ntwo https://example.org name@example.org <https://commonmark.test>")).toBe(
+    '<p>one\ntwo https://example.org name@example.org <a href="https://commonmark.test">https://commonmark.test</a></p>\n',
+  );
+  const links = markdown(converting, "links", ["autolinks"]).profile;
+  const rendered = output(converting, links, "`www.example.org` and [www.example.org](https://example.net)");
+  expect(rendered).toBe('<p><code>www.example.org</code> and <a href="https://example.net">www.example.org</a></p>\n');
 });
 
 test("declarations normalize extension sets, clone observations, and report exact changes", () => {
   const converting = new ConvertingConcept();
   const supplied = ["autolinks", "tables"];
-  const first = markdown(converting, "stable", supplied, true, "cut");
+  const first = markdown(converting, "stable", supplied);
   supplied.length = 0;
 
   expect(first.changed).toBe(true);
+  expect(first.profile).toBe(createHash("sha256").update(JSON.stringify(["stable", "markdown", ["tables", "autolinks"], true, true])).digest("hex"));
   expect(converting._profile({ name: "stable" })).toEqual([
     {
       profile: first.profile,
@@ -267,11 +286,10 @@ test("declarations normalize extension sets, clone observations, and report exac
       extensions: ["tables", "autolinks"],
       raw: true,
       headingIds: true,
-      separator: "cut",
     },
   ]);
-  expect(markdown(converting, "stable", ["tables", "autolinks"], true, "cut")).toEqual({
-    profile: first.profile,
+  expect(markdown(converting, "stable", ["tables", "autolinks"])).toEqual({
+    status: "declared", profile: first.profile,
     changed: false,
   });
 
@@ -280,66 +298,56 @@ test("declarations normalize extension sets, clone observations, and report exac
   expect(converting._profile({ name: "stable" })[0]!.extensions).toEqual(["tables", "autolinks"]);
 
   const other = new ConvertingConcept();
-  expect(markdown(other, "stable", ["autolinks", "tables"], true, "cut").profile).toBe(first.profile);
+  expect(markdown(other, "stable", ["autolinks", "tables"]).profile).toBe(first.profile);
 });
 
-test("malformed, unsupported, duplicate, and incompatible declarations are atomic", () => {
+test("invalid profiles are atomic and distinguish validation outcomes", () => {
   const converting = new ConvertingConcept();
   const original = markdown(converting, "prose", ["tables"]).profile;
-
-  expect(() =>
-    converting.declareProfile({ name: "prose", kind: "rst", extensions: [], raw: true, headingIds: true, separator: "" }),
-  ).toThrow(UnsupportedProfileKind);
-  expect(() =>
-    converting.declareProfile({
-      name: "prose",
-      kind: "rst",
-      extensions: null as unknown as string[],
-      raw: true,
-      headingIds: true,
-      separator: "",
-    }),
-  ).toThrow(InvalidProfile);
-  expect(() =>
-    converting.declareProfile({ name: "prose", kind: "rst", extensions: ["smartypants"], raw: true, headingIds: true, separator: "" }),
-  ).toThrow(UnsupportedProfileKind);
-  expect(() => markdown(converting, "prose", ["smartypants"])).toThrow(UnsupportedExtension);
-  expect(() => markdown(converting, "prose", ["tables", "tables"])).toThrow(InvalidProfile);
-  expect(() => markdown(converting, "prose", ["smartypants", "smartypants"])).toThrow(InvalidProfile);
-  expect(() =>
-    converting.declareProfile({ name: "html", kind: "verbatim", extensions: ["tables"], raw: true, headingIds: false, separator: "" }),
-  ).toThrow(IncompatibleProfile);
-  expect(() =>
-    converting.declareProfile({ name: "html", kind: "verbatim", extensions: [], raw: false, headingIds: false, separator: "" }),
-  ).toThrow(IncompatibleProfile);
-  expect(() => markdown(converting, "", [])).toThrow(InvalidProfile);
-  expect(() =>
-    converting.declareProfile({ name: "bad", kind: "markdown", extensions: null as unknown as string[], raw: true, headingIds: true, separator: "" }),
-  ).toThrow(InvalidProfile);
-  expect(() =>
-    converting.declareProfile({ name: "bad", kind: "markdown", extensions: [], raw: "yes" as unknown as boolean, headingIds: true, separator: "" }),
-  ).toThrow(InvalidProfile);
-  expect(() =>
-    converting.declareProfile({ name: "bad", kind: "markdown", extensions: [], raw: true, headingIds: "yes" as unknown as boolean, separator: "" }),
-  ).toThrow(InvalidProfile);
-  expect(() =>
-    converting.declareProfile({ name: "html", kind: "verbatim", extensions: [], raw: true, headingIds: true, separator: "" }),
-  ).toThrow(IncompatibleProfile);
-  expect(converting._profile({ name: "prose" })[0]?.profile).toBe(original);
+  const previous = convert(converting, { subject: "page", part: "body", profile: original, source: "One" });
+  const base = { name: "prose", kind: "markdown", extensions: [] as string[], raw: true, headingIds: false };
+  const changeCases = [
+    [{ kind: "rst" }, "UNSUPPORTED_PROFILE_KIND"],
+    [{ kind: "rst", extensions: ["unknown"] }, "UNSUPPORTED_PROFILE_KIND"],
+    [{ kind: "rst", extensions: null as unknown as string[] }, "INVALID_PROFILE"],
+    [{ extensions: ["unknown"] }, "UNSUPPORTED_EXTENSION"],
+    [{ extensions: ["tables", "tables"] }, "INVALID_PROFILE"],
+    [{ extensions: ["unknown", "unknown"] }, "INVALID_PROFILE"],
+    [{ extensions: new Array(1) }, "INVALID_PROFILE"],
+    [{ extensions: Object.assign(["tables"], { extra: true }) }, "INVALID_PROFILE"],
+    [{ extensions: Object.defineProperty(["tables"], 0, { get() { throw new Error("called"); } }) }, "INVALID_PROFILE"],
+    [{ extensions: new Proxy(["tables"], {}) }, "INVALID_PROFILE"],
+    [{ kind: "verbatim", extensions: ["tables"] }, "INCOMPATIBLE_PROFILE"],
+    [{ kind: "verbatim", raw: false }, "INCOMPATIBLE_PROFILE"],
+    [{ kind: "verbatim", headingIds: true }, "INCOMPATIBLE_PROFILE"],
+    [{ name: "" }, "INVALID_PROFILE"],
+    [{ name: "\ud800" }, "INVALID_PROFILE"],
+    [{ raw: "yes" as unknown as boolean }, "INVALID_PROFILE"],
+    [{ headingIds: "yes" as unknown as boolean }, "INVALID_PROFILE"],
+  ] as const;
+  for (const [change, code] of changeCases) {
+    expect(converting.declareProfile({ ...base, ...change })).toEqual({
+      status: "invalid", code, detail: expect.any(String),
+    });
+    expect(converting._profile({ name: "prose" })[0]?.profile).toBe(original);
+    expect(converting._conversion({ conversion: previous.conversion })).toMatchObject([{ output: previous.output }]);
+  }
 });
 
 test("replacing a profile revokes its identity and every conversion made with it", () => {
   const converting = new ConvertingConcept();
   const first = markdown(converting, "prose", [], true).profile;
-  const converted = converting.convert({ subject: "page", part: "body", profile: first, source: "<b>raw</b>" });
+  const converted = convert(converting, { subject: "page", part: "body", profile: first, source: "<b>raw</b>" });
+  const secondSubject = convert(converting, { subject: "other", part: "summary", profile: first, source: "Another" });
   const changed = markdown(converting, "prose", [], false);
 
   expect(changed.changed).toBe(true);
   expect(changed.profile).not.toBe(first);
   expect(converting._conversion({ conversion: converted.conversion })).toEqual([]);
+  expect(converting._conversion({ conversion: secondSubject.conversion })).toEqual([]);
   expect(converting._for({ subject: "page", part: "body" })).toEqual([]);
   expect(() => converting.convert({ subject: "page", part: "body", profile: first, source: "text" })).toThrow(
-    ProfileNotFound,
+    ConvertProfileNotFound,
   );
   expect(output(converting, changed.profile, "<b>raw</b>")).toContain("&lt;b&gt;raw&lt;/b&gt;");
 
@@ -351,50 +359,49 @@ test("replacing a profile revokes its identity and every conversion made with it
 test("conversion identities are stable, cache by exact slot/profile/source, and avoid delimiter collisions", () => {
   const converting = new ConvertingConcept();
   const profile = markdown(converting, "prose").profile;
-  const first = converting.convert({ subject: "a:b", part: "c", profile, source: "one" });
-  const second = converting.convert({ subject: "a", part: "b:c", profile, source: "two" });
+  const first = convert(converting, { subject: "a:b", part: "c", profile, source: "one" });
+  const second = convert(converting, { subject: "a", part: "b:c", profile, source: "two" });
 
   expect(first.conversion).not.toBe(second.conversion);
-  expect(converting._conversion({ conversion: first.conversion })[0]).toMatchObject({
+  expect(converting._conversion({ conversion: first.conversion })).toEqual([{
     subject: "a:b",
     part: "c",
     profile,
+    digest: createHash("sha256").update("one").digest("hex"),
     output: "<p>one</p>\n",
-  });
+  }]);
   expect(converting._conversion({ conversion: second.conversion })[0]).toMatchObject({
     subject: "a",
     part: "b:c",
     output: "<p>two</p>\n",
   });
 
-  const changed = converting.convert({ subject: "a:b", part: "c", profile, source: "changed" });
+  const changed = convert(converting, { subject: "a:b", part: "c", profile, source: "changed" });
   expect(changed.conversion).toBe(first.conversion);
   expect(changed.output).toBe("<p>changed</p>\n");
   expect(converting._conversion({ conversion: first.conversion })[0]?.digest).toHaveLength(64);
 
   const other = new ConvertingConcept();
   const otherProfile = markdown(other, "prose").profile;
-  expect(other.convert({ subject: "a:b", part: "c", profile: otherProfile, source: "changed" }).conversion).toBe(
+  expect(convert(other, { subject: "a:b", part: "c", profile: otherProfile, source: "changed" }).conversion).toBe(
     changed.conversion,
   );
 });
 
-test("failed Markdown conversion leaves the previous output and excerpt atomic", () => {
+test("failed Markdown leaves any previous conversion unchanged", () => {
   const converting = new ConvertingConcept();
   const profile = markdown(converting, "notes", ["footnotes"]).profile;
-  const previous = converting.convert({ subject: "page", part: "body", profile, source: "Before<!--more-->After" });
+  const previous = convert(converting, { subject: "page", part: "body", profile, source: "Before<!--more-->After" });
   const previousRecord = converting._for({ subject: "page", part: "body" });
-  const previousExcerpt = converting._excerpt({ subject: "page", part: "body" });
-  const duplicate = "Use[^a].\n\n[^a]: One\n\n[^A]: Two\n";
-
-  expect(() => converting.convert({ subject: "page", part: "body", profile, source: duplicate })).toThrow(
-    ConversionFailed,
-  );
-  expect(() =>
-    converting.convert({ subject: "new", part: "body", profile, source: "Use[^empty].\n\n[^empty]:\n" }),
-  ).toThrow(ConversionFailed);
+  for (const [subject, source] of [
+    ["page", "Use[^a].\n\n[^a]: One\n\n[^A]: Two\n"],
+    ["new", "Use[^empty].\n\n[^empty]:\n"],
+  ]) {
+    expect(converting.convert({ subject, part: "body", profile, source })).toEqual({
+      status: "failed", code: "CONVERSION_FAILED", detail: expect.any(String),
+    });
+  }
   expect(converting._for({ subject: "page", part: "body" })).toEqual(previousRecord);
-  expect(converting._excerpt({ subject: "page", part: "body" })).toEqual(previousExcerpt);
   expect(converting._conversion({ conversion: previous.conversion })[0]?.output).toBe(previous.output);
   expect(converting._for({ subject: "new", part: "body" })).toEqual([]);
 });
@@ -402,21 +409,22 @@ test("failed Markdown conversion leaves the previous output and excerpt atomic",
 test("conversion input validation, unknown profiles, queries, and release are precise", () => {
   const converting = new ConvertingConcept();
   const profile = markdown(converting, "prose").profile;
-  const body = converting.convert({ subject: "page", part: "body", profile, source: "Body" });
+  const body = convert(converting, { subject: "page", part: "body", profile, source: "Body" });
   converting.convert({ subject: "page", part: "summary", profile, source: "Summary" });
   converting.convert({ subject: "other", part: "body", profile, source: "Other" });
 
   expect(() => converting.convert({ subject: "page", part: "body", profile: "absent", source: "" })).toThrow(
-    ProfileNotFound,
+    ConvertProfileNotFound,
   );
-  expect(() =>
-    converting.convert({ subject: 1 as unknown as string, part: "body", profile, source: "" }),
-  ).toThrow(InvalidConversionInput);
-  expect(() => converting.removeConversions({ subject: null as unknown as string })).toThrow(InvalidSubject);
+  for (const input of [{ part: "\ud800", source: "" }, { part: "body", source: "\ud800" }]) {
+    expect(() => converting.convert({ subject: "page", profile, ...input })).toThrow(ConvertInvalidInput);
+  }
+  expect(converting._conversion({ conversion: body.conversion })[0]?.output).toBe(body.output);
+  expect(converting._for({ subject: "page", part: "\ud800" })).toEqual([]);
+  expect(converting._profile({ name: "\ud800" })).toEqual([]);
   expect(converting._profile({ name: "absent" })).toEqual([]);
   expect(converting._conversion({ conversion: "absent" })).toEqual([]);
   expect(converting._for({ subject: "absent", part: "body" })).toEqual([]);
-  expect(converting._excerpt({ subject: "absent", part: "body" })).toEqual([]);
 
   expect(converting.removeConversions({ subject: "page" })).toEqual({ subject: "page", count: 2 });
   expect(converting._conversion({ conversion: body.conversion })).toEqual([]);
@@ -425,62 +433,9 @@ test("conversion input validation, unknown profiles, queries, and release are pr
   expect(converting._profile({ name: "prose" })).toHaveLength(1);
 });
 
-test("registry maps every refusal and supplies exact boundary messages", async () => {
-  expect(convertingRegistration.refusals).toEqual({
-    INVALID_PROFILE: InvalidProfile,
-    UNSUPPORTED_PROFILE_KIND: UnsupportedProfileKind,
-    UNSUPPORTED_EXTENSION: UnsupportedExtension,
-    INCOMPATIBLE_PROFILE: IncompatibleProfile,
-    PROFILE_NOT_FOUND: ProfileNotFound,
-    INVALID_CONVERSION_INPUT: InvalidConversionInput,
-    INVALID_SUBJECT: InvalidSubject,
-    CONVERSION_FAILED: ConversionFailed,
+test("registry maps only convert refusals", () => {
+  expect(registration.refusals).toEqual({
+    CONVERT_PROFILE_NOT_FOUND: ConvertProfileNotFound,
+    CONVERT_INVALID_INPUT: ConvertInvalidInput,
   });
-
-  const concepts = conceptSet({ Converting: convertingRegistration });
-  const app = assemble({ conceptSet: concepts, instances: concepts.implementations(), composition: {} });
-  const Converting = app.concepts.Converting;
-  expect(
-    await Converting.declareProfile({ name: "bad", kind: "rst", extensions: [], raw: true, headingIds: true, separator: "" }),
-  ).toEqual({
-    error: "UNSUPPORTED_PROFILE_KIND",
-    detail: "This rendering profile kind is not supported.",
-  });
-  expect(
-    await Converting.declareProfile({ name: "bad", kind: "markdown", extensions: ["unknown"], raw: true, headingIds: true, separator: "" }),
-  ).toEqual({ error: "UNSUPPORTED_EXTENSION", detail: "This Markdown extension is not supported." });
-  expect(
-    await Converting.declareProfile({ name: "bad", kind: "verbatim", extensions: [], raw: false, headingIds: false, separator: "" }),
-  ).toEqual({
-    error: "INCOMPATIBLE_PROFILE",
-    detail: "A verbatim profile requires no extensions, raw true, and headingIds false.",
-  });
-  expect(await Converting.convert({ subject: "s", part: "p", profile: "missing", source: "text" })).toEqual({
-    error: "PROFILE_NOT_FOUND",
-    detail: "There is no such current rendering profile.",
-  });
-
-  const declared = await Converting.declareProfile({
-    name: "notes",
-    kind: "markdown",
-    extensions: ["footnotes"],
-    raw: true,
-    headingIds: true,
-    separator: "",
-  });
-  if (!("profile" in declared)) throw new Error("Expected the profile declaration to succeed.");
-  const profile = declared.profile as string;
-  expect(
-    await Converting.convert({
-      subject: "s",
-      part: "p",
-      profile,
-      source: "Use[^a].\n\n[^a]: One\n\n[^A]: Two",
-    }),
-  ).toEqual({ error: "CONVERSION_FAILED", detail: "This text could not be converted." });
-  expect(await Converting.removeConversions({ subject: 1 as unknown as string })).toEqual({
-    error: "INVALID_SUBJECT",
-    detail: "A conversion subject must be text.",
-  });
-  await app.whenIdle();
 });

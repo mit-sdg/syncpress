@@ -34,7 +34,7 @@ The generated target for this source is `/syncpress/reference/configuration/?sou
 
 A relative reference to a non-document file copies the source to its content-root-relative output path. Directory structure is preserved, so `content/one/shared.txt` and `content/two/shared.txt` become `one/shared.txt` and `two/shared.txt`. If several pages reference one source file, Syncpress emits one shared copy and rewrites each generated reference to its output URL. The authored relative references remain unchanged and continue to work in source browsers such as GitHub.
 
-References to missing files or unpublished documents produce `MISSING_OUTPUT_REFERENCE` warnings and do not prevent publication. Syncpress projects those references to the URL the missing target would have used, which also lets repeated relative and site-absolute spellings of one target produce a single warning. Paths that escape the content root, invalid URLs, and unsafe retargeting remain build errors.
+References to missing files or unpublished documents produce `MISSING_OUTPUT_REFERENCE` warnings and do not prevent publication. Syncpress projects those references to the URL the missing target would have used, which also lets repeated relative and site-absolute spellings of one target produce a single warning. References that escape the content root report `OUTSIDE_LOCAL_REFERENCE`. Invalid URLs and unsafe retargeting remain errors; a reference that cannot be represented in HTML can report `UNREPRESENTABLE_ADDRESS`.
 
 A site-absolute reference also produces one `MISSING_OUTPUT_REFERENCE` warning when no generated route or output file matches its path. Query strings and fragments do not create separate warnings. Because a static host may provide proxied, legacy, or separately deployed paths, this diagnostic states only that the current build does not produce the target.
 
@@ -48,7 +48,7 @@ This site's stylesheet is authored at [`example/public/styles.css`](https://gith
 
 ## Responsive raster images
 
-A local primary `<img src>` enters responsive processing when its source filename has a JPEG, PNG, WebP, GIF, or AVIF extension. Syncpress then requires the bytes to decode as JPEG, PNG/APNG, WebP, GIF, or AVIF. Filename admission and byte validation are separate; a mismatched or corrupt file is an error. Syncpress:
+A local primary `<img src>` enters responsive processing when its source filename has a JPEG, PNG, WebP, GIF, or AVIF extension. Syncpress then requires the bytes to decode as JPEG, PNG/APNG, WebP, GIF, or AVIF. The extension selects the processing path; the decoded bytes determine the actual image format. Unreadable or unsupported bytes are errors. Syncpress:
 
 1. resolves the source relative to the content page;
 2. validates the image and reads dimensions with EXIF orientation applied;
@@ -61,7 +61,7 @@ The generated fallback receives intrinsic `width` and `height`, `loading="lazy"`
 
 Configured formats may be `avif`, `gif`, `jpeg` or `jpg`, `png`, `webp`, and `original`. The exact original fallback is always emitted. Eligible widths below the source width also receive a source-format rendition, independently of the `original` sentinel. Animated output is generated only in a format that preserves animation.
 
-SVG and other filenames outside the raster-extension set use ordinary asset copying. Unsupported or corrupt bytes under an admitted raster filename are build errors.
+SVG and other filenames outside the raster-extension set use ordinary asset copying. For admitted raster filenames, unreadable bytes report `UNREADABLE_IMAGE`, readable images in an unsupported source format report `UNSUPPORTED_SOURCE_FORMAT`, and a failed encoding reports `RENDITION_FAILED`. A responsive reference is not completed unless its required files have been staged.
 
 The [introduction](../index.md) contains both paths: `blue.png` becomes a responsive `<picture>`, while `mark.svg` is copied as an ordinary local asset.
 
@@ -92,4 +92,4 @@ delete the cache directory to reclaim space.
 
 ## Output collisions
 
-Asset and rendition outputs participate in the same producer-claim checks as pages and deployment files. Emitting rejects a public file, content-relative copy, or generated rendition that contests another producer's path.
+Manifesting checks asset and rendition claims alongside authored and generated page outputs. A public file can therefore cause a `PATH_CONTESTED` error even when the route table is valid. Assets answers references only after staging the required claims. An error aborts the affected page's attempt, and the build does not install a partial site.

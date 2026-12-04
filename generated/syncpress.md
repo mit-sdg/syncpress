@@ -14,38 +14,31 @@ Defined in [Cataloging](../design/concepts/Cataloging.md), line 1.
 
 #### Actions
 
-- `declare(name: String, selector: String, direction: Direction, sort: String | null, condition: Condition | null) : returns (catalog: Catalog, changed: Flag)`
-  - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
-  - Refuses `INVALID_SELECTOR`: A catalog selector must be a valid portable glob.
-  - Refuses `INVALID_DIRECTION`: Direction must be asc or desc.
-  - Refuses `INVALID_FIELD`: A configured field must use dotted ASCII segments.
-  - Refuses `INVALID_CONDITION`: A condition must be null or one supported field predicate.
-- `index(catalog: Catalog, item: String, path: String, tiebreak: String, card: Values) : returns (entry: Entry, included: Flag, changed: Flag)`
-  - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
-  - Refuses `CATALOG_NOT_FOUND`: There is no such catalog.
-  - Refuses `INVALID_CARD`: A card must be a record of supported values.
-- `unindex(catalog: Catalog, item: String) : returns (entry: Entry)`
-  - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
-  - Refuses `NOT_INCLUDED`: This item is not indexed in that catalog.
+- `declare(name: String, selector: String, direction: Direction, sort: String | null, condition: Condition | null) : returns (status: DeclareStatus, catalog?: Catalog, changed?: Flag, code?: String, detail?: String)`
+- `index(catalog: Catalog, item: Item, path: String, tiebreak: String, card: Values) : returns (status: IndexStatus, entry?: Entry, changed?: Flag, code?: String, detail?: String)`
+  - Refuses `INDEX_CATALOG_NOT_FOUND`: There is no such catalog.
+  - Refuses `INDEX_INVALID_TEXT`: Indexing path and tiebreak must be well-formed text.
+- `unindex(catalog: Catalog, item: Item) : returns (entry: Entry)`
+  - Refuses `UNINDEX_NOT_INCLUDED`: This item is not indexed in that catalog.
 - `removeCatalog(name: String) : returns (catalog: Catalog, count: Number)`
-  - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
-  - Refuses `CATALOG_NOT_FOUND`: There is no such catalog.
-- `withdraw(item: String) : returns (item: String, count: Number)`
-  - Refuses `INVALID_TEXT`: Names, selectors, identities, paths, and tiebreaks must be text.
+  - Refuses `REMOVE_CATALOG_NOT_FOUND`: There is no such catalog.
+- `withdraw(item: Item) : returns (item: Item, count: Number)`
 - `reset() : returns (count: Number)`
 
 #### Queries
 
 - `_catalogs() : many (catalog: Catalog, name: String, selector: String, direction: Direction, sort: String | null, condition: Condition | null)`
 - `_named(name: String) : optional (catalog: Catalog, selector: String, direction: Direction, sort: String | null, condition: Condition | null)`
-- `_entries(catalog: Catalog) : many (entry: Entry, item: String, card: Values)`
-- `_membership(item: String) : many (entry: Entry, catalog: Catalog, name: String)`
-- `_position(catalog: Catalog, item: String) : optional (index: Number)`
+- `_entries(catalog: Catalog) : many (entry: Entry, item: Item, card: Values)`
+- `_membership(item: Item) : many (entry: Entry, catalog: Catalog, name: String)`
+- `_position(catalog: Catalog, item: Item) : optional (index: Number)`
+- `_evaluated(catalog: Catalog, item: Item) : optional (included: Flag)`
 - `_record() : one (catalogs: Values)`
 
 #### Instances
 
-- `Cataloging` — instance of `Cataloging` — [Syncpress application types and instances](../design/types.md), line 6.
+- `Cataloging` — instance of `Cataloging` — [Syncpress application types and instances](../design/types.md), line 19.
+  - `Item` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 20.
 
 ### Commanding
 
@@ -70,7 +63,34 @@ Defined in [Commanding](../design/concepts/Commanding.md), line 1.
 
 #### Instances
 
-- `Commanding` — instance of `Commanding` — [Syncpress application types and instances](../design/types.md), line 7.
+- `Commanding` — instance of `Commanding` — [Syncpress application types and instances](../design/types.md), line 21.
+
+### Configuring
+
+Defined in [Configuring](../design/concepts/Configuring.md), line 1.
+
+#### Actions
+
+- `load(subject: Subject, source: String, schema: Schema) : returns (status: LoadStatus, document: Document, changed: Flag, problemCount: Number)`
+  - Refuses `LOAD_INVALID_SOURCE`: Configuration source must be well-formed text.
+  - Refuses `LOAD_INVALID_SCHEMA`: Configuration schema must be a valid declarative schema.
+- `remove(subject: Subject) : returns (document: Document)`
+  - Refuses `REMOVE_DOCUMENT_NOT_FOUND`: There is no configuration document for this subject.
+
+#### Queries
+
+- `_accepted(subject: Subject) : optional (document: Document, values: Values)`
+- `_value(subject: Subject, path: Keys) : optional (value: Value)`
+- `_entries(subject: Subject, path: Keys) : many (key: String, value: Value, node: Node)`
+- `_items(subject: Subject, path: Keys) : many (index: Number, value: Value, node: Node)`
+- `_node(subject: Subject, path: Keys) : optional (node: Node, line: Number, column: Number)`
+- `_location(subject: Subject, path: Keys) : optional (line: Number, column: Number)`
+- `_problems(subject: Subject) : many (code: String, message: String, line: Number, column: Number)`
+
+#### Instances
+
+- `Configuring` — instance of `Configuring` — [Syncpress application types and instances](../design/types.md), line 22.
+  - `Subject` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 23.
 
 ### Converting
 
@@ -78,28 +98,22 @@ Defined in [Converting](../design/concepts/Converting.md), line 1.
 
 #### Actions
 
-- `declareProfile(name: String, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: String) : returns (profile: Profile, changed: Flag)`
-  - Refuses `INVALID_PROFILE`: This rendering profile is malformed.
-  - Refuses `UNSUPPORTED_PROFILE_KIND`: This rendering profile kind is not supported.
-  - Refuses `UNSUPPORTED_EXTENSION`: This Markdown extension is not supported.
-  - Refuses `INCOMPATIBLE_PROFILE`: A verbatim profile requires no extensions, raw true, and headingIds false.
-- `convert(subject: String, part: String, profile: Profile, source: String) : returns (conversion: Conversion, output: String)`
-  - Refuses `PROFILE_NOT_FOUND`: There is no such current rendering profile.
-  - Refuses `INVALID_CONVERSION_INPUT`: A conversion subject, part, and source must be text.
-  - Refuses `CONVERSION_FAILED`: This text could not be converted.
-- `removeConversions(subject: String) : returns (subject: String, count: Number)`
-  - Refuses `INVALID_SUBJECT`: A conversion subject must be text.
+- `declareProfile(name: String, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag) : returns (status: ProfileStatus, profile?: Profile, changed?: Flag, code?: String, detail?: String)`
+- `convert(subject: Subject, part: String, profile: Profile, source: String) : returns (status: ConvertStatus, conversion?: Conversion, output?: String, code?: String, detail?: String)`
+  - Refuses `CONVERT_PROFILE_NOT_FOUND`: There is no such current rendering profile.
+  - Refuses `CONVERT_INVALID_INPUT`: A conversion part and source must be well-formed text.
+- `removeConversions(subject: Subject) : returns (subject: Subject, count: Number)`
 
 #### Queries
 
-- `_profile(name: String) : optional (profile: Profile, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: String)`
-- `_conversion(conversion: Conversion) : optional (subject: String, part: String, profile: Profile, digest: String, output: String)`
-- `_for(subject: String, part: String) : optional (conversion: Conversion, profile: Profile, digest: String, output: String)`
-- `_excerpt(subject: String, part: String) : optional (conversion: Conversion, excerpt: String)`
+- `_profile(name: String) : optional (profile: Profile, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag)`
+- `_conversion(conversion: Conversion) : optional (subject: Subject, part: String, profile: Profile, digest: String, output: String)`
+- `_for(subject: Subject, part: String) : optional (conversion: Conversion, profile: Profile, digest: String, output: String)`
 
 #### Instances
 
-- `Converting` — instance of `Converting` — [Syncpress application types and instances](../design/types.md), line 8.
+- `Converting` — instance of `Converting` — [Syncpress application types and instances](../design/types.md), line 24.
+  - `Subject` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 25.
 
 ### DeliveryArbitration
 
@@ -107,129 +121,23 @@ Defined in [DeliveryArbitration](../design/concepts/DeliveryArbitration.md), lin
 
 #### Actions
 
-- `beginDelivery(task: String) : returns (task: String, changed: Flag)`
-  - Refuses `INVALID_TASK`: A delivery task must be a well-formed text identity.
-- `recordInterruption(task: String) : returns (task: String, changed: Flag)`
-  - Refuses `INVALID_TASK`: A delivery task must be a well-formed text identity.
-- `settle(task: String) : returns (task: String, interrupted: Flag)`
-  - Refuses `INVALID_TASK`: A delivery task must be a well-formed text identity.
-  - Refuses `DELIVERY_NOT_ACTIVE`: This task has no active aggregate delivery.
+- `begin(purpose: String) : returns (delivery: Delivery)`
+  - Refuses `BEGIN_DELIVERY_ACTIVE`: A delivery is already active.
+- `interrupt(delivery: Delivery) : returns (delivery: Delivery, changed: Flag)`
+  - Refuses `INTERRUPT_DELIVERY_NOT_ACTIVE`: There is no such active delivery.
+- `check(delivery: Delivery) : returns (delivery: Delivery, interrupted: Flag)`
+  - Refuses `CHECK_DELIVERY_NOT_ACTIVE`: There is no such active delivery.
+- `settle(delivery: Delivery) : returns (delivery: Delivery, interrupted: Flag)`
+  - Refuses `SETTLE_DELIVERY_NOT_ACTIVE`: There is no such active delivery.
 
 #### Queries
 
-- `_delivery(task: String) : optional (active: Flag, interrupted: Flag)`
+- `_delivery(delivery: Delivery) : optional (interrupted: Flag)`
+- `_active() : optional (delivery: Delivery, interrupted: Flag, purpose: String)`
 
 #### Instances
 
-- `DeliveryArbitration` — instance of `DeliveryArbitration` — [Syncpress application types and instances](../design/types.md), line 10.
-
-### DependencyTracking
-
-Defined in [DependencyTracking](../design/concepts/DependencyTracking.md), line 1.
-
-#### Actions
-
-- `beginAttempt(subject: String) : returns (result: Result, attempt: Number)`
-  - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-  - Refuses `ATTEMPT_EXHAUSTED`: No further computation attempt can be represented.
-- `recordDependency(subject: String, attempt: Number, input: String) : returns (use: Use)`
-  - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-  - Refuses `NOT_BUILDING`: This result is not being computed.
-  - Refuses `STALE_ATTEMPT`: This computation attempt is no longer active.
-- `settleAttempt(subject: String, attempt: Number) : returns (result: Result)`
-  - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-  - Refuses `NOT_BUILDING`: This result is not being computed.
-  - Refuses `STALE_ATTEMPT`: This computation attempt is no longer active.
-- `abandonAttempt(subject: String, attempt: Number) : returns (result: Result)`
-  - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-  - Refuses `NOT_BUILDING`: This result is not being computed.
-  - Refuses `STALE_ATTEMPT`: This computation attempt is no longer active.
-- `invalidate(input: String) : returns (input: String, count: Number)`
-  - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-- `removeResult(subject: String) : returns (result: Result)`
-  - Refuses `INVALID_TEXT`: Subjects and inputs must be well-formed text.
-
-#### Queries
-
-- `_state(subject: String) : one (state: State)`
-- `_current(subject: String) : optional (result: Result)`
-- `_attempt(subject: String) : optional (attempt: Number)`
-- `_reason(subject: String) : optional (reason: String)`
-- `_stale() : many (subject: String, reason: String)`
-- `_uses(subject: String) : many (input: String)`
-- `_dependents(input: String) : many (subject: String)`
-
-#### Instances
-
-- `DependencyTracking` — instance of `DependencyTracking` — [Syncpress application types and instances](../design/types.md), line 9.
-
-### Deploying
-
-Defined in [Deploying](../design/concepts/Deploying.md), line 1.
-
-#### Actions
-
-- `start(policy: Policy) : returns (deployment: Deployment, work?: Work, completed: Flag)`
-  - Refuses `INVALID_POLICY`: A deployment policy must have the supported publishing shape.
-  - Refuses `DEPLOYMENT_ACTIVE`: A deployment was already started.
-- `complete(work: Work) : returns (deployment: Deployment, work?: Work, completed: Flag)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-  - Refuses `WORK_NOT_PREPARED`: Deployment work must be prepared before completion.
-- `reject(work: Work) : returns (deployment: Deployment, work?: Work, completed: Flag)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `rejectOwnerWork(owner: String) : returns (deployment: Deployment, work?: Work, completed: Flag)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `rejectProducerWork(producer: String) : returns (deployment: Deployment, work?: Work, completed: Flag)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `expandPagination(deployment: Deployment, work: Work, template: String, entries: Entries) : returns (deployment: Deployment, work: Work, pages: Number)`
-  - Refuses `INVALID_ENTRIES`: Deployment entries must be a dense list of structured-cloneable identified cards.
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `prepareRedirect(work: Work, target: String, canonical: String, content: String) : returns (content: String)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-  - Refuses `INVALID_REDIRECT`: Redirect preparation requires a valid projection of its configured target.
-  - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `preparePageContext(work: Work, context: Value) : returns (owner: String, template: String, context: Value)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-  - Refuses `INVALID_CONTEXT`: Deployment context values must be structured-cloneable.
-- `snapshotFeed(work: Work, site: Value, entries: Entries) : returns (work: Work, path: String, title: String | null, description: String | null, site: Value, entries: Entries)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-  - Refuses `INVALID_ENTRIES`: Deployment entries must be a dense list of structured-cloneable identified cards.
-  - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `prepareFeed(work: Work, preparation: Value) : returns (path: String, content: String, invalid: Number, valid: Flag, origin: Flag)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-  - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `snapshotSitemap(work: Work, urls: Urls) : returns (work: Work, path: String, urls: Urls)`
-  - Refuses `INVALID_URLS`: Sitemap URLs must be a dense list of absolute HTTP URL records.
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-- `prepareSitemap(work: Work, content: String) : returns (path: String, content: String)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-  - Refuses `INVALID_PREPARATION`: Deployment preparation must match the current work snapshot.
-- `failWork(producer: String, path: String, code: String, detail: String) : returns (deployment: Deployment, work?: Work, completed: Flag, path: String, code: String, message: String)`
-  - Refuses `WORK_NOT_CURRENT`: Deployment work must be the current item.
-  - Refuses `WORK_NOT_ACTIVE`: Deployment work must be active before this transition.
-
-#### Queries
-
-- `_work(work: Work) : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
-- `_forOwner(owner: String) : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
-- `_forProducer(producer: String) : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
-- `_current() : optional (work: Work, deployment: Deployment, status: Status, kind: Kind, producer?: String, path?: String, owner?: String, from?: String, to?: String, name?: String, collection?: String, perPage?: Number, route?: String, templateName?: String, title?: String, template?: String, number?: Number, pages?: Number, address?: String, previous?: String, next?: String, cards?: Values, sourcePath?: String, description?: String)`
-- `_outcome() : one (state: State)`
-
-#### Instances
-
-- `Deploying` — instance of `Deploying` — [Syncpress application types and instances](../design/types.md), line 13.
+- `DeliveryArbitration` — instance of `DeliveryArbitration` — [Syncpress application types and instances](../design/types.md), line 26.
 
 ### Diagnosing
 
@@ -260,7 +168,7 @@ Defined in [Diagnosing](../design/concepts/Diagnosing.md), line 1.
 
 #### Instances
 
-- `Diagnosing` — instance of `Diagnosing` — [Syncpress application types and instances](../design/types.md), line 11.
+- `Diagnosing` — instance of `Diagnosing` — [Syncpress application types and instances](../design/types.md), line 27.
 
 ### DocumentParsing
 
@@ -268,19 +176,20 @@ Defined in [DocumentParsing](../design/concepts/DocumentParsing.md), line 1.
 
 #### Actions
 
-- `parseDocument(subject: String, text: String) : returns (document: Document, attributes: Values, body: String)`
-  - Refuses `MALFORMED_ATTRIBUTES`: The attributes at the top of this document cannot be parsed.
-- `removeDocument(subject: String) : returns (document: Document)`
-  - Refuses `DOCUMENT_NOT_FOUND`: There is no document for this subject.
+- `parseDocument(subject: Subject, text: String) : returns (status: ParseStatus, document?: Document, attributes?: Values, body?: String, bodyLine?: Number, code?: String, detail?: String, line?: Number, column?: Number)`
+  - Refuses `PARSE_INVALID_TEXT`: Document text must be well-formed Unicode text.
+- `removeDocument(subject: Subject) : returns (document: Document)`
+  - Refuses `REMOVE_DOCUMENT_NOT_FOUND`: There is no parsed document for this subject.
 
 #### Queries
 
-- `_document(subject: String) : optional (document: Document, attributes: Values, body: String, bodyLine: Number)`
-- `_all() : many (document: Document, subject: String)`
+- `_document(subject: Subject) : optional (document: Document, attributes: Values, body: String, bodyLine: Number)`
+- `_all() : many (document: Document, subject: Subject)`
 
 #### Instances
 
-- `DocumentParsing` — instance of `DocumentParsing` — [Syncpress application types and instances](../design/types.md), line 12.
+- `DocumentParsing` — instance of `DocumentParsing` — [Syncpress application types and instances](../design/types.md), line 28.
+  - `Subject` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 29.
 
 ### Embedding
 
@@ -288,85 +197,24 @@ Defined in [Embedding](../design/concepts/Embedding.md), line 1.
 
 #### Actions
 
-- `declare(subject: String, alternative: String, width: Number, height: Number, expects: Number, original: String, originalFormat: Format, attributes: Attributes) : returns (embedding: Embedding, changed: Flag, completed: Flag)`
-  - Refuses `INVALID_TEXT`: Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.
-  - Refuses `INVALID_DIMENSION`: Intrinsic width and height must be positive safe integers.
-  - Refuses `INVALID_COUNT`: Expected offer count must be a nonnegative safe integer.
-  - Refuses `INVALID_ADDRESS`: Image addresses must be safe site-absolute srcset addresses.
-  - Refuses `INVALID_FORMAT`: Image format must be one of the canonical supported formats.
-  - Refuses `INVALID_ATTRIBUTES`: Image attributes must be a plain record of text attributes.
-- `provideCandidate(embedding: Embedding, address: String, format: Format, width: Number, order: Number) : returns (offer: Offer, embedding: Embedding, arrived: Number, changed: Flag, completed: Flag)`
-  - Refuses `INVALID_TEXT`: Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.
-  - Refuses `EMBEDDING_NOT_FOUND`: There is no such embedding.
-  - Refuses `INVALID_ADDRESS`: Image addresses must be safe site-absolute srcset addresses.
-  - Refuses `INVALID_FORMAT`: Image format must be one of the canonical supported formats.
-  - Refuses `INVALID_WIDTH`: Offer width must be a positive safe integer no greater than the intrinsic width.
-  - Refuses `INVALID_ORDER`: Offer order must be a nonnegative safe integer.
-  - Refuses `EMBEDDING_COMPLETE`: A completed embedding cannot accept a changed or additional offer.
-  - Refuses `OFFER_CONFLICT`: An address or format-width candidate is already used by this embedding.
-- `withdraw(subject: String) : returns (embedding: Embedding, count: Number)`
-  - Refuses `INVALID_TEXT`: Subjects, identities, and alternative text must be well-formed text; alternative text must contain no null character.
-  - Refuses `EMBEDDING_NOT_FOUND`: There is no such embedding.
+- `declare(subject: Subject, alternative: String, width: Number, height: Number, expects: Number, original: String, originalFormat: Format, attributes: Attributes) : returns (status: DeclareStatus, embedding?: Embedding, changed?: Flag, completed?: Flag, code?: String, detail?: String)`
+- `provideCandidate(embedding: Embedding, address: String, format: Format, width: Number, order: Number) : returns (status: OfferStatus, offer?: Offer, embedding: Embedding, arrived?: Number, changed?: Flag, completed?: Flag, code?: String, detail?: String)`
+  - Refuses `PROVIDE_EMBEDDING_NOT_FOUND`: There is no such embedding.
+  - Refuses `PROVIDE_EMBEDDING_COMPLETE`: A completed embedding cannot accept a changed or additional offer.
+- `withdraw(subject: Subject) : returns (embedding: Embedding, count: Number)`
+  - Refuses `WITHDRAW_EMBEDDING_NOT_FOUND`: There is no such embedding.
 
 #### Queries
 
-- `_embedding(embedding: Embedding) : optional (subject: String, original: String, originalFormat: Format, expects: Number, arrived: Number, complete: Flag)`
-- `_for(subject: String) : optional (embedding: Embedding, original: String, originalFormat: Format, expects: Number, arrived: Number, complete: Flag)`
+- `_embedding(embedding: Embedding) : optional (subject: Subject, original: String, originalFormat: Format, expects: Number, arrived: Number, complete: Flag)`
+- `_for(subject: Subject) : optional (embedding: Embedding, original: String, originalFormat: Format, expects: Number, arrived: Number, complete: Flag)`
 - `_offers(embedding: Embedding) : many (offer: Offer, address: String, format: Format, width: Number, order: Number)`
 - `_markup(embedding: Embedding) : optional (markup: String)`
 
 #### Instances
 
-- `Embedding` — instance of `Embedding` — [Syncpress application types and instances](../design/types.md), line 14.
-
-### Emitting
-
-Defined in [Emitting](../design/concepts/Emitting.md), line 1.
-
-#### Actions
-
-- `configureDestination(destination: String, prefix: String) : returns (destination: String, existing: Number)`
-  - Refuses `INVALID_DESTINATION`: A destination must name a directory other than the filesystem root.
-  - Refuses `DESTINATION_UNAVAILABLE`: The destination could not be inspected.
-- `beginAttempt(producer: String) : returns (producer: String, attempt: Number)`
-  - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
-  - Refuses `ATTEMPT_EXHAUSTED`: This producer has no remaining safe attempt number.
-- `intend(producer: String, attempt?: Number, path: String, content: Content, medium: String, claim?: String | null) : returns (intent: Intent, path: String, digest: String)`
-  - Refuses `STALE_ATTEMPT`: This producer attempt is no longer active.
-  - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
-  - Refuses `INVALID_CLAIM`: An artifact claim identity must be well-formed text.
-  - Refuses `PATH_LEAVES_DESTINATION`: An artifact path must stay inside the destination.
-  - Refuses `INVALID_PATH`: An artifact path must use the canonical portable form.
-  - Refuses `INVALID_CONTENT`: Artifact content must be bytes or well-formed text.
-  - Refuses `INVALID_MEDIUM`: An artifact medium must be well-formed text.
-  - Refuses `PATH_CONTESTED`: This artifact path conflicts with another intended artifact.
-- `commitAttempt(producer: String, attempt: Number) : returns (producer: String, dropped: Number)`
-  - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
-  - Refuses `NOT_BEGUN`: This producer has no open attempt.
-  - Refuses `STALE_ATTEMPT`: This producer attempt is no longer active.
-- `abortAttempt(producer: String, attempt: Number) : returns (producer: String, discarded: Number)`
-  - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
-  - Refuses `NOT_BEGUN`: This producer has no open attempt.
-  - Refuses `STALE_ATTEMPT`: This producer attempt is no longer active.
-- `retractProducer(producer: String) : returns (producer: String, count: Number)`
-  - Refuses `INVALID_PRODUCER`: A producer identity must be well-formed text.
-- `reconcile() : returns (written: Number, replaced: Number, kept: Number, removed: Number)`
-  - Refuses `DESTINATION_NOT_DIRECTED`: No destination has been directed.
-  - Refuses `RECONCILIATION_FAILED`: The intended destination tree could not be installed.
-
-#### Queries
-
-- `_intent(path: String) : optional (digest: String, medium: String)`
-- `_producers(path: String) : many (producer: String)`
-- `_byProducer(producer: String) : many (path: String, digest: String, medium: String)`
-- `_attempt(producer: String) : optional (attempt: Number)`
-- `_open(producer: String) : optional (attempt: Number)`
-- `_pending() : many (path: String, digest: String)`
-- `_orphans() : many (path: String)`
-
-#### Instances
-
-- `Emitting` — instance of `Emitting` — [Syncpress application types and instances](../design/types.md), line 15.
+- `Embedding` — instance of `Embedding` — [Syncpress application types and instances](../design/types.md), line 30.
+  - `Subject` is `Referencing.Reference` — [Syncpress application types and instances](../design/types.md), line 31.
 
 ### Filing
 
@@ -407,35 +255,7 @@ Defined in [Filing](../design/concepts/Filing.md), line 1.
 
 #### Instances
 
-- `Filing` — instance of `Filing` — [Syncpress application types and instances](../design/types.md), line 16.
-
-### Governing
-
-Defined in [Governing](../design/concepts/Governing.md), line 1.
-
-#### Actions
-
-- `assess(source: String) : returns (policy: Policy, sources: Values)`
-  - Refuses `INVALID_CONFIGURATION`: The assessed site configuration is invalid.
-
-#### Queries
-
-- `_policy() : optional (policy: Policy)`
-- `_paths() : optional (content: String, templates: String, public: String, assets: String, output: String)`
-- `_sources() : many (name: String, path: String)`
-- `_site() : optional (site: Values, base: String)`
-- `_origin() : optional (origin: String)`
-- `_markdown() : optional (extensions: Values, raw: Flag, headingIds: Flag, separator: String)`
-- `_images() : optional (widths: Values, formats: Values)`
-- `_defaults() : many (index: Number, text: String, values: Values)`
-- `_collections() : many (name: String, match: String, direction: Direction, sort: String | null, condition: Condition | null)`
-- `_deployment() : optional (nojekyll: Flag, requireNotFound: Flag, sitemap: Flag)`
-- `_publishing() : optional (policy: Policy)`
-- `_problems() : many (code: Code, message: String, line: Number, column: Number)`
-
-#### Instances
-
-- `Governing` — instance of `Governing` — [Syncpress application types and instances](../design/types.md), line 17.
+- `Filing` — instance of `Filing` — [Syncpress application types and instances](../design/types.md), line 32.
 
 ### Holding
 
@@ -452,7 +272,27 @@ Defined in [Holding](../design/concepts/Holding.md), line 1.
 
 #### Instances
 
-- `Holding` — instance of `Holding` — [Syncpress application types and instances](../design/types.md), line 18.
+- `Holding` — instance of `Holding` — [Syncpress application types and instances](../design/types.md), line 33.
+
+### Installing
+
+Defined in [Installing](../design/concepts/Installing.md), line 1.
+
+#### Actions
+
+- `configureDestination(destination: String, prefix: String) : returns (status: DestinationStatus, destination?: String, existing?: Number, code?: String, detail?: String)`
+- `install(entries: Tree) : returns (status: InstallStatus, written?: Number, replaced?: Number, kept?: Number, removed?: Number, code?: String, detail?: String)`
+  - Refuses `INSTALL_DESTINATION_NOT_DIRECTED`: No destination has been directed.
+
+#### Queries
+
+- `_destination() : optional (destination: String, prefix: String)`
+- `_installation() : one (status: InstallStatus, written?: Number, replaced?: Number, kept?: Number, removed?: Number, code?: String, detail?: String)`
+- `_observed() : many (path: String, kind: EntryKind, digest?: String)`
+
+#### Instances
+
+- `Installing` — instance of `Installing` — [Syncpress application types and instances](../design/types.md), line 34.
 
 ### Layering
 
@@ -460,28 +300,32 @@ Defined in [Layering](../design/concepts/Layering.md), line 1.
 
 #### Actions
 
-- `contribute(subject: String, rank: Number, values: Values) : returns (layer: Layer)`
-  - Refuses `INVALID_RANK`: A layer rank must be a finite number.
-  - Refuses `INVALID_VALUES`: A layer contribution must be a finite JSON-like record.
-  - Refuses `RANK_TAKEN`: This record already has a contribution at this rank.
-- `withdraw(subject: String, rank: Number) : returns (layer: Layer)`
-  - Refuses `INVALID_RANK`: A layer rank must be a finite number.
-  - Refuses `NO_SUCH_LAYER`: This record has no contribution at this rank.
-- `clear(subject: String) : returns (subject: String, count: Number)`
+- `contribute(subject: Subject, rank: Number, values: Values) : returns (layer: Layer)`
+  - Refuses `CONTRIBUTE_INVALID_RANK`: A layer rank must be a finite number.
+  - Refuses `CONTRIBUTE_INVALID_VALUES`: A layer contribution must be a finite JSON-like mapping.
+  - Refuses `CONTRIBUTE_RANK_TAKEN`: This subject already has a layer at this rank.
+- `setLayers(subject: Subject, layers: LayerSpecs) : returns (subject: Subject, count: Number)`
+  - Refuses `SET_INVALID_LAYERS`: Layers must be a dense list of distinct finite ranks with valid mappings.
+- `withdraw(subject: Subject, rank: Number) : returns (layer: Layer)`
+  - Refuses `WITHDRAW_INVALID_RANK`: A layer rank must be a finite number.
+  - Refuses `WITHDRAW_NO_SUCH_LAYER`: This subject has no layer at this rank.
+- `clear(subject: Subject) : returns (subject: Subject, count: Number)`
 
 #### Queries
 
-- `_resolved(subject: String) : one (values: Values)`
-- `_value(subject: String, path: Keys) : optional (value: Value)`
-- `_flag(subject: String, path: Keys, otherwise: Flag) : one (value: Flag)`
-- `_equal(subject: String, path: Keys, value: Value) : one (present: Flag, equal: Flag)`
-- `_origin(subject: String, path: Keys) : optional (rank: Number, layer: Layer)`
-- `_leafOrigins(subject: String) : many (path: Keys, rank: Number, layer: Layer)`
-- `_layers(subject: String) : many (layer: Layer, rank: Number, values: Values)`
+- `_present(subject: Subject) : optional (count: Number)`
+- `_resolved(subject: Subject) : one (values: Values)`
+- `_value(subject: Subject, path: Keys) : optional (value: Value)`
+- `_flag(subject: Subject, path: Keys, otherwise: Flag) : one (value: Flag)`
+- `_equal(subject: Subject, path: Keys, value: Value) : one (present: Flag, equal: Flag)`
+- `_origin(subject: Subject, path: Keys) : optional (rank: Number, layer: Layer)`
+- `_leafOrigins(subject: Subject) : many (path: Keys, rank: Number, layer: Layer)`
+- `_layers(subject: Subject) : many (layer: Layer, rank: Number, values: Values)`
 
 #### Instances
 
-- `Layering` — instance of `Layering` — [Syncpress application types and instances](../design/types.md), line 19.
+- `Layering` — instance of `Layering` — [Syncpress application types and instances](../design/types.md), line 35.
+  - `Subject` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 36.
 
 ### Locating
 
@@ -489,17 +333,13 @@ Defined in [Locating](../design/concepts/Locating.md), line 1.
 
 #### Actions
 
-- `recordRequest(name: String, path: String) : returns (name: String, path: String)`
-  - Refuses `INVALID_LOCATION`: A location must be well-formed, non-empty text.
 - `establishBase(path: String) : returns (status: Status, path?: String, real?: String, code?: Code, detail?: String)`
-  - Refuses `INVALID_LOCATION`: A location must be well-formed, non-empty text.
+  - Refuses `ESTABLISH_INVALID_LOCATION`: A base directory path must be well-formed, nonempty text.
 - `inspectLocation(name: String, path: String) : returns (status: Status, place?: Place, path?: String, real?: String, contained?: Flag, resolved?: Flag, code?: Code, detail?: String)`
-  - Refuses `NOT_GROUNDED`: No base directory has been grounded.
-  - Refuses `INVALID_LOCATION`: A location must be well-formed, non-empty text.
+  - Refuses `INSPECT_INVALID_LOCATION`: A location name and path must be well-formed, nonempty text.
 
 #### Queries
 
-- `_requested(name: String) : optional (path: String)`
 - `_base() : optional (path: String, real: String)`
 - `_place(place: Place) : optional (name: String, path: String, real: String, contained: Flag, resolved: Flag)`
 - `_named(name: String) : optional (place: Place)`
@@ -507,40 +347,99 @@ Defined in [Locating](../design/concepts/Locating.md), line 1.
 
 #### Instances
 
-- `Locating` — instance of `Locating` — [Syncpress application types and instances](../design/types.md), line 20.
+- `Locating` — instance of `Locating` — [Syncpress application types and instances](../design/types.md), line 37.
 
-### Phasing
+### Manifesting
 
-Defined in [Phasing](../design/concepts/Phasing.md), line 1.
+Defined in [Manifesting](../design/concepts/Manifesting.md), line 1.
 
 #### Actions
 
-- `declare(name: String, phases: Phases) : returns (sequence: Sequence, changed: Flag)`
-  - Refuses `INVALID_TEXT`: Sequence names and failure reasons must be well-formed text.
-  - Refuses `INVALID_PHASES`: Phases must be an ordinary dense list of text values.
-  - Refuses `NO_PHASES`: A sequence needs at least one phase.
-  - Refuses `PHASE_REPEATED`: A phase may occur only once in a sequence.
-- `start(sequence: Sequence) : returns (job: Job, name: String, phase: String, attempt: PhaseAttempt)`
-  - Refuses `SEQUENCE_NOT_FOUND`: There is no such sequence.
-  - Refuses `SEQUENCE_ACTIVE`: This sequence already has a running job.
-- `completePhase(job: Job, attempt: PhaseAttempt) : returns (job: Job, name: String, phase: String | null, attempt: PhaseAttempt | null, transitioned: Flag)`
-  - Refuses `JOB_NOT_RUNNING`: This job is not running.
-  - Refuses `STALE_ATTEMPT`: This phase attempt is not current.
-- `abandon(job: Job, attempt: PhaseAttempt, reason: String) : returns (job: Job, reason: String)`
-  - Refuses `JOB_NOT_RUNNING`: This job is not running.
-  - Refuses `STALE_ATTEMPT`: This phase attempt is not current.
-  - Refuses `INVALID_TEXT`: Sequence names and failure reasons must be well-formed text.
+- `open() : returns (changed: Flag)`
+  - Refuses `OPEN_ALREADY_SEALED`: A sealed manifest cannot be reopened.
+- `beginAttempt(producer: Producer) : returns (producer: Producer, attempt: Number)`
+  - Refuses `BEGIN_MANIFEST_NOT_OPEN`: The manifest must be open before beginning an attempt.
+  - Refuses `BEGIN_ATTEMPT_EXHAUSTED`: This producer has no remaining safe attempt number.
+- `intend(producer: Producer, claim: Claim, path: String, content: Content, medium: String, attempt?: Number) : returns (status: IntendStatus, intent?: Intent, path: String, digest?: String, code?: String, detail?: String)`
+  - Refuses `INTEND_MANIFEST_NOT_OPEN`: The manifest must be open to intend an artifact.
+  - Refuses `INTEND_STALE_ATTEMPT`: This producer attempt is not active.
+- `commitAttempt(producer: Producer, attempt: Number) : returns (status: CommitStatus, producer: Producer, dropped: Number)`
+  - Refuses `COMMIT_MANIFEST_NOT_OPEN`: The manifest must be open to commit an attempt.
+  - Refuses `COMMIT_NOT_OPEN`: This producer has no open attempt.
+  - Refuses `COMMIT_STALE_ATTEMPT`: This producer attempt is no longer active.
+- `abortAttempt(producer: Producer, attempt: Number) : returns (status: AbortStatus, producer: Producer, discarded: Number)`
+  - Refuses `ABORT_MANIFEST_NOT_OPEN`: The manifest must be open to abort an attempt.
+  - Refuses `ABORT_STALE_ATTEMPT`: This producer attempt is no longer active.
+  - Refuses `ABORT_ALREADY_COMMITTED`: A committed attempt cannot be aborted.
+- `retractProducer(producer: Producer) : returns (producer: Producer, count: Number)`
+  - Refuses `RETRACT_MANIFEST_NOT_OPEN`: The manifest must be open to retract a producer.
+- `seal() : returns (count: Number, changed: Flag)`
+  - Refuses `SEAL_NOT_OPEN`: The manifest must be open before sealing.
+  - Refuses `SEAL_ATTEMPTS_OPEN`: The manifest cannot be sealed while producer attempts remain open.
 
 #### Queries
 
-- `_job(job: Job) : optional (sequence: Sequence, name: String, phase: String, attempt: PhaseAttempt, state: State)`
-- `_running(sequence: Sequence) : optional (job: Job, name: String, phase: String, attempt: PhaseAttempt)`
-- `_latest(sequence: Sequence) : optional (job: Job, name: String, phase: String, attempt: PhaseAttempt, state: State)`
-- `_outcome(job: Job) : optional (state: State, reason?: String)`
+- `_phase() : one (phase: Phase)`
+- `_intent(path: String) : optional (digest: String, medium: String)`
+- `_claim(producer: Producer, claim: Claim, path: String) : optional (digest: String, medium: String)`
+- `_producers(path: String) : many (producer: Producer)`
+- `_byProducer(producer: Producer) : many (path: String, claim: Claim, digest: String, medium: String)`
+- `_open() : many (producer: Producer, attempt: Number)`
+- `_openFor(producer: Producer) : optional (attempt: Number)`
+- `_latestAttempt(producer: Producer) : optional (attempt: Number, state: AttemptState)`
+- `_entries() : many (path: String, content: Bytes, digest: String, medium: String)`
 
 #### Instances
 
-- `Phasing` — instance of `Phasing` — [Syncpress application types and instances](../design/types.md), line 21.
+- `Manifesting` — instance of `Manifesting` — [Syncpress application types and instances](../design/types.md), line 38.
+  - `Claim` is `ArtifactClaim` — [Syncpress application types and instances](../design/types.md), line 40.
+  - `Producer` is `RouteOwner` — [Syncpress application types and instances](../design/types.md), line 39.
+
+### Paginating
+
+Defined in [Paginating](../design/concepts/Paginating.md), line 1.
+
+#### Actions
+
+- `declare(name: String, perPage: Number, routePattern: String) : returns (status: SeriesStatus, series?: Series, changed?: Flag, code?: String, detail?: String)`
+- `paginate(series: Series, items: Items) : returns (series: Series, count: Number)`
+  - Refuses `PAGINATE_SERIES_NOT_FOUND`: There is no such pagination series.
+  - Refuses `PAGINATE_INVALID_ITEMS`: Pagination items must be a dense list of item identities.
+- `withdraw(name: String) : returns (series: Series, count: Number)`
+  - Refuses `WITHDRAW_SERIES_NOT_FOUND`: There is no such pagination series.
+
+#### Queries
+
+- `_series(name: String) : optional (series: Series, perPage: Number, routePattern: String, paginated: Flag)`
+- `_allSeries() : many (series: Series, name: String, perPage: Number, routePattern: String, paginated: Flag)`
+- `_pages(series: Series) : many (page: Page, number: Number, total: Number, address: String, previous?: String, next?: String, items: Items)`
+- `_page(page: Page) : optional (series: Series, name: String, number: Number, total: Number, address: String, previous?: String, next?: String, items: Items)`
+
+#### Instances
+
+- `Paginating` — instance of `Paginating` — [Syncpress application types and instances](../design/types.md), line 41.
+  - `Item` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 42.
+
+### Redirecting
+
+Defined in [Redirecting](../design/concepts/Redirecting.md), line 1.
+
+#### Actions
+
+- `declare(from: String, to: String) : returns (status: RedirectStatus, redirect?: Redirect, targetKind?: TargetKind, changed?: Flag, code?: String, detail?: String)`
+- `remove(from: String) : returns (redirect: Redirect)`
+  - Refuses `REMOVE_REDIRECT_NOT_FOUND`: There is no redirect for this source route.
+- `clear() : returns (count: Number)`
+
+#### Queries
+
+- `_redirect(from: String) : optional (redirect: Redirect, to: String, targetKind: TargetKind)`
+- `_byId(redirect: Redirect) : optional (from: String, to: String, targetKind: TargetKind)`
+- `_all() : many (redirect: Redirect, from: String, to: String, targetKind: TargetKind)`
+
+#### Instances
+
+- `Redirecting` — instance of `Redirecting` — [Syncpress application types and instances](../design/types.md), line 43.
 
 ### Referencing
 
@@ -548,59 +447,29 @@ Defined in [Referencing](../design/concepts/Referencing.md), line 1.
 
 #### Actions
 
-- `scan(subject: String, part: String, text: String) : returns (source: Source, count: Number, replaced: Flag, completed: Flag)`
-  - Refuses `INVALID_TEXT`: Subjects, parts, identities, HTML, and answers must be well-formed text.
-- `resolve(reference: Reference, form: Form, value: String) : returns (reference: Reference, source: Source, subject: String, part: String, changed: Flag, completed: Flag)`
-  - Refuses `INVALID_TEXT`: Subjects, parts, identities, HTML, and answers must be well-formed text.
-  - Refuses `INVALID_FORM`: Answer form must be address or markup.
-  - Refuses `REFERENCE_NOT_FOUND`: There is no such reference.
-  - Refuses `SOURCE_FINISHED`: A finished source cannot accept a changed answer.
-  - Refuses `UNREPRESENTABLE_ADDRESS`: This address cannot be represented as one HTML reference.
-  - Refuses `OVERLAPPING_MARKUP`: A markup answer overlaps another markup answer.
-- `drop(subject: String, part: String) : returns (source: Source, count: Number, dropped: Flag)`
-  - Refuses `INVALID_TEXT`: Subjects, parts, identities, HTML, and answers must be well-formed text.
+- `scan(subject: Subject, part: String, text: String) : returns (source: Source, count: Number, replaced: Flag, completed: Flag)`
+  - Refuses `SCAN_INVALID_TEXT`: Scan part and HTML text must be well-formed text.
+- `resolve(reference: Reference, form: Form, value: String) : returns (status: ResolveStatus, reference: Reference, source?: Source, subject?: Subject, part?: String, changed?: Flag, completed?: Flag, code?: String, detail?: String)`
+  - Refuses `RESOLVE_INVALID_VALUE`: A reference answer must be well-formed text.
+  - Refuses `RESOLVE_INVALID_FORM`: Answer form must be address or markup.
+  - Refuses `RESOLVE_REFERENCE_NOT_FOUND`: There is no such current reference.
+  - Refuses `RESOLVE_SOURCE_FINISHED`: A finished HTML source cannot accept a changed answer.
+- `drop(subject: Subject, part: String) : returns (source: Source, count: Number, dropped: Flag)`
+  - Refuses `DROP_INVALID_PART`: Scan part must be well-formed text.
 
 #### Queries
 
-- `_source(source: Source) : optional (subject: String, part: String)`
-- `_reference(reference: Reference) : optional (reference: Reference, source: Source, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes)`
-- `_references(source: Source) : many (reference: Reference, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes)`
+- `_source(source: Source) : optional (subject: Subject, part: String)`
+- `_reference(reference: Reference) : optional (reference: Reference, source: Source, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes, form?: Form, answer?: String)`
+- `_references(source: Source) : many (reference: Reference, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes, form?: Form, answer?: String)`
 - `_unanswered(source: Source) : many (reference: Reference, raw: String, kind: Kind, role: Role, tag: String, attribute: Attribute, element: Element, slot: Slot, index: Number, label: String, line: Number, column: Number, attributes?: Attributes)`
-- `_finished(subject: String, part: String) : optional (source: Source, text: String)`
+- `_finished(subject: Subject, part: String) : optional (source: Source, text: String)`
+- `_allUnanswered(part: String) : many (subject: Subject, source: Source, reference: Reference)`
 
 #### Instances
 
-- `Referencing` — instance of `Referencing` — [Syncpress application types and instances](../design/types.md), line 22.
-
-### RenderTracking
-
-Defined in [RenderTracking](../design/concepts/RenderTracking.md), line 1.
-
-#### Actions
-
-- `begin(subject: String, path: String, profile: String, template: String, dependencyAttempt: Number, emissionAttempt: Number) : returns (rendering: Rendering, subject: String, profile: String, template: String, dependencyAttempt: Number, emissionAttempt: Number)`
-  - Refuses `INVALID_TEXT`: Rendering subjects, paths, profile names, template names, and failure reasons must be well-formed text.
-  - Refuses `INVALID_ATTEMPT`: Rendering attempts require valid dependency and emission attempt identities.
-  - Refuses `STALE_ATTEMPT`: This rendering owner-attempt pair is stale or inconsistent.
-- `completeBody(rendering: Rendering) : returns (rendering: Rendering, subject: String, transitioned: Flag)`
-  - Refuses `RENDERING_NOT_FOUND`: There is no such rendering attempt.
-- `completeLayout(rendering: Rendering) : returns (rendering: Rendering, subject: String, transitioned: Flag)`
-  - Refuses `RENDERING_NOT_FOUND`: There is no such rendering attempt.
-  - Refuses `STAGE_NOT_READY`: The rendering attempt has not reached the required stage.
-- `fail(rendering: Rendering, reason: String) : returns (rendering: Rendering, subject: String, transitioned: Flag)`
-  - Refuses `RENDERING_NOT_FOUND`: There is no such rendering attempt.
-  - Refuses `INVALID_TEXT`: Rendering subjects, paths, profile names, template names, and failure reasons must be well-formed text.
-
-#### Queries
-
-- `_attempt(rendering: Rendering) : optional (subject: String, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
-- `_active(rendering: Rendering) : optional (subject: String, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
-- `_latest(subject: String) : optional (rendering: Rendering, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
-- `_all() : many (rendering: Rendering, subject: String, path: String, profile: String, template: String, stage: Stage, failure?: String, dependencyAttempt: Number, emissionAttempt: Number)`
-
-#### Instances
-
-- `RenderTracking` — instance of `RenderTracking` — [Syncpress application types and instances](../design/types.md), line 23.
+- `Referencing` — instance of `Referencing` — [Syncpress application types and instances](../design/types.md), line 44.
+  - `Subject` is `PageSubject` — [Syncpress application types and instances](../design/types.md), line 45.
 
 ### Routing
 
@@ -608,23 +477,20 @@ Defined in [Routing](../design/concepts/Routing.md), line 1.
 
 #### Actions
 
-- `claim(owner: String, address: String) : returns (claim: Claim, address: String, changed: Flag)`
-  - Refuses `INVALID_OWNER`: An owner must be a well-formed text identity.
-  - Refuses `INVALID_ADDRESS`: An address must be a canonical site-absolute path.
-  - Refuses `ADDRESS_TAKEN`: Another owner has already claimed this address.
-- `release(owner: String) : returns (claim: Claim, address: String)`
-  - Refuses `INVALID_OWNER`: An owner must be a well-formed text identity.
-  - Refuses `NOT_CLAIMED`: This owner has claimed no address.
+- `claim(owner: Owner, address: String) : returns (status: ClaimStatus, claim?: Claim, address: String, changed?: Flag, holder?: Owner, code?: String, detail?: String)`
+- `release(owner: Owner) : returns (claim: Claim, address: String)`
+  - Refuses `RELEASE_NOT_CLAIMED`: This owner has claimed no address.
 
 #### Queries
 
-- `_address(owner: String) : optional (address: String)`
-- `_owner(address: String) : optional (owner: String)`
-- `_claims() : many (owner: String, address: String)`
+- `_address(owner: Owner) : optional (address: String)`
+- `_owner(address: String) : optional (owner: Owner)`
+- `_claims() : many (owner: Owner, address: String)`
 
 #### Instances
 
-- `Routing` — instance of `Routing` — [Syncpress application types and instances](../design/types.md), line 24.
+- `Routing` — instance of `Routing` — [Syncpress application types and instances](../design/types.md), line 46.
+  - `Owner` is `RouteOwner` — [Syncpress application types and instances](../design/types.md), line 47.
 
 ### Serving
 
@@ -650,7 +516,7 @@ Defined in [Serving](../design/concepts/Serving.md), line 1.
 
 #### Instances
 
-- `Serving` — instance of `Serving` — [Syncpress application types and instances](../design/types.md), line 25.
+- `Serving` — instance of `Serving` — [Syncpress application types and instances](../design/types.md), line 48.
 
 ### Templating
 
@@ -658,53 +524,25 @@ Defined in [Templating](../design/concepts/Templating.md), line 1.
 
 #### Actions
 
-- `define(name: String, source: String) : returns (template: Template, changed: Flag)`
-  - Refuses `TEMPLATE_NAME_TAKEN`: Another source already owns this template name.
-  - Refuses `TEMPLATE_SYNTAX`: This Liquid template cannot be parsed.
-  - Refuses `UNSUPPORTED_TEMPLATE`: This Liquid feature is unsupported because its dependencies or escaping cannot be determined.
-- `register(name: String, source: String, origin: String) : returns (template: Template, changed: Flag)`
-  - Refuses `INVALID_TEMPLATE_ORIGIN`: A template origin must be well-formed text.
-  - Refuses `TEMPLATE_NAME_TAKEN`: Another source already owns this template name.
-  - Refuses `TEMPLATE_SYNTAX`: This Liquid template cannot be parsed.
-  - Refuses `UNSUPPORTED_TEMPLATE`: This Liquid feature is unsupported because its dependencies or escaping cannot be determined.
+- `define(name: String, source: String) : returns (status: DefineStatus, template?: Template, changed?: Flag, code?: Code, message?: String, line?: Number, column?: Number)`
+  - Refuses `DEFINE_INVALID_INPUT`: Template name must be nonempty well-formed text and source must be well-formed text.
 - `forget(name: String) : returns (template: Template)`
-  - Refuses `TEMPLATE_NOT_FOUND`: There is no such template.
-- `renderSource(subject: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (filling: Filling, output: String)`
-  - Refuses `TEMPLATE_SYNTAX`: This Liquid template cannot be parsed.
-  - Refuses `UNSUPPORTED_TEMPLATE`: This Liquid feature is unsupported because its dependencies or escaping cannot be determined.
-  - Refuses `INVALID_TRUSTED_PATH`: A trusted path must contain one or more literal string segments.
-  - Refuses `INVALID_TRUSTED_VALUE`: A trusted path must name a string in the supplied context.
-  - Refuses `USED_TEMPLATE_NOT_FOUND`: A rendered template is not defined.
-  - Refuses `RECURSIVE_TEMPLATE`: The template dependency tree is recursive.
-  - Refuses `UNDEFINED_VARIABLE`: This Liquid template reads a context value that is not defined.
-  - Refuses `TEMPLATE_FAILED`: This Liquid template could not be evaluated.
-- `renderTemplate(template: Template, subject: String, context: Values, trusted: Paths) : returns (rendering: Rendering, output: String)`
-  - Refuses `TEMPLATE_NOT_FOUND`: There is no such template.
-  - Refuses `INVALID_TRUSTED_PATH`: A trusted path must contain one or more literal string segments.
-  - Refuses `INVALID_TRUSTED_VALUE`: A trusted path must name a string in the supplied context.
-  - Refuses `USED_TEMPLATE_NOT_FOUND`: A rendered template is not defined.
-  - Refuses `RECURSIVE_TEMPLATE`: The template dependency tree is recursive.
-  - Refuses `UNDEFINED_VARIABLE`: This Liquid template reads a context value that is not defined.
-  - Refuses `TEMPLATE_FAILED`: This Liquid template could not be evaluated.
-- `attemptSource(subject: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (status: AttemptStatus, filling?: Filling, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)`
-- `attemptTemplate(channel: String, template: Template, subject: String, context: Values, trusted: Paths) : returns (status: AttemptStatus, rendering?: Rendering, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)`
+  - Refuses `FORGET_TEMPLATE_NOT_FOUND`: There is no such template.
+- `evaluateSource(subject: Subject, part: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (status: EvaluateStatus, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)`
+  - Refuses `EVALUATE_SOURCE_INVALID_INPUT`: Evaluation part, source, and optional source location metadata must be well-formed.
+- `evaluateTemplate(template: Template, subject: Subject, part: String, context: Values, trusted: Paths) : returns (status: EvaluateStatus, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)`
+  - Refuses `EVALUATE_TEMPLATE_INVALID_PART`: Evaluation part must be nonempty well-formed text.
 
 #### Queries
 
 - `_template(name: String) : optional (template: Template, digest: String)`
-- `_uses(owner: Owner) : many (used: String)`
-- `_tree(owner: Owner) : many (used: String)`
-- `_usedBy(name: String) : many (owner: Owner)`
-- `_reads(owner: Owner) : many (path: Keys)`
-- `_failure(subject: String) : optional (code: Code, message: String, templateName?: String, line?: Number, column?: Number)`
-- `_failureLocation(subject: String, fallbackSource: String) : optional (source: String, line?: Number, column?: Number)`
-- `_filling(subject: String) : optional (filling: Filling, output: String)`
-- `_rendering(template: Template, subject: String) : optional (rendering: Rendering, output: String)`
-- `_of(rendering: Rendering) : optional (template: Template, subject: String, output: String)`
+- `_tree(template: Template) : many (used: String)`
+- `_subjectTree(subject: Subject, part: String) : many (used: String)`
 
 #### Instances
 
-- `Templating` — instance of `Templating` — [Syncpress application types and instances](../design/types.md), line 26.
+- `Templating` — instance of `Templating` — [Syncpress application types and instances](../design/types.md), line 49.
+  - `Subject` is `PageSubject` — [Syncpress application types and instances](../design/types.md), line 50.
 
 ### Transcoding
 
@@ -712,27 +550,25 @@ Defined in [Transcoding](../design/concepts/Transcoding.md), line 1.
 
 #### Actions
 
-- `ingest(subject: String, content: Bytes) : returns (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag, changed: Flag)`
-  - Refuses `INVALID_SUBJECT`: An image subject must be well-formed text.
-  - Refuses `UNREADABLE_IMAGE`: These bytes are not a fully readable image.
-  - Refuses `UNSUPPORTED_SOURCE_FORMAT`: The source image format is not supported.
-- `generateRenditions(original: Original, widths: Widths, formats: Formats) : returns (original: Original, count: Number, derived: Number, changed: Flag)`
-  - Refuses `ORIGINAL_NOT_FOUND`: There is no such image.
-  - Refuses `INVALID_WIDTHS`: Widths must be positive safe integers.
-  - Refuses `UNSUPPORTED_FORMAT`: A rendition format is unsupported or unavailable.
-  - Refuses `RENDITION_FAILED`: A requested image rendition could not be produced.
-- `removeSource(subject: String) : returns (subject: String, count: Number)`
-  - Refuses `INVALID_SUBJECT`: An image subject must be well-formed text.
+- `configurePolicy(widths: Widths, formats: Formats) : returns (status: PolicyStatus, changed?: Flag, code?: String, detail?: String)`
+- `ingest(subject: Subject, content: Bytes) : returns (status: IngestStatus, original?: Original, digest?: String, format?: Format, width?: Number, height?: Number, animated?: Flag, changed?: Flag, code?: String, detail?: String)`
+  - Refuses `INGEST_INVALID_CONTENT`: Image content must be bytes.
+- `generateRenditions(original: Original) : returns (status: GenerateStatus, original: Original, count?: Number, derived?: Number, changed?: Flag, code?: String, detail?: String)`
+  - Refuses `GENERATE_POLICY_NOT_CONFIGURED`: An image rendition policy must be configured first.
+  - Refuses `GENERATE_ORIGINAL_NOT_FOUND`: There is no such ingested image.
+- `removeSource(subject: Subject) : returns (subject: Subject, count: Number)`
 
 #### Queries
 
-- `_original(subject: String) : optional (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag)`
+- `_policy() : optional (widths: Widths, formats: Formats)`
+- `_original(subject: Subject) : optional (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag)`
 - `_renditions(original: Original) : many (rendition: Rendition, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: String, extension: Extension, name: String, mediaType: MediaType, fallback: Flag, content: Bytes)`
 - `_rendition(rendition: Rendition) : optional (original: Original, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: String, extension: Extension, name: String, mediaType: MediaType, fallback: Flag)`
 
 #### Instances
 
-- `Transcoding` — instance of `Transcoding` — [Syncpress application types and instances](../design/types.md), line 27.
+- `Transcoding` — instance of `Transcoding` — [Syncpress application types and instances](../design/types.md), line 51.
+  - `Subject` is `Filing.File` — [Syncpress application types and instances](../design/types.md), line 52.
 
 ### Watching
 
@@ -760,527 +596,999 @@ Defined in [Watching](../design/concepts/Watching.md), line 1.
 
 #### Instances
 
-- `Watching` — instance of `Watching` — [Syncpress application types and instances](../design/types.md), line 28.
+- `Watching` — instance of `Watching` — [Syncpress application types and instances](../design/types.md), line 53.
+
+## Application types
+
+Concrete types:
+
+- `ArtifactClaim` — [Syncpress application types and instances](../design/types.md), line 14.
+- `PageSubject` — [Syncpress application types and instances](../design/types.md), line 11.
+- `RouteOwner` — [Syncpress application types and instances](../design/types.md), line 8.
 
 ## Computations
 
-- `absoluteReferenceAddress(target: Value) : Value` — [Syncpress application composition](../design/application.md), line 260.
-- `absoluteReferenceOutputPath(target: Value) : Value` — [Syncpress application composition](../design/application.md), line 263.
-- `absoluteReferencePath(target: Value) : Value` — [Syncpress application composition](../design/application.md), line 266.
-- `addressOutputPath(address: Value) : Value` — [Syncpress application composition](../design/application.md), line 269.
-- `deploymentFeedPreparation(path: Value, title: Value, description: Value, site: Value, entries: Value) : Value` — [Syncpress application composition](../design/application.md), line 272.
-- `deploymentPaginationContext(site: Value, collections: Value, address: Value, canonicalUrl: Value, sourcePath: Value, title: Value, collection: Value, number: Value, pages: Value, cards: Value, previous: Value, next: Value) : Value` — [Syncpress application composition](../design/application.md), line 275.
-- `deploymentRedirectDocument(target: Value, canonical: Value) : Value` — [Syncpress application composition](../design/application.md), line 278.
-- `deploymentSitemapDocument(urls: Value) : Value` — [Syncpress application composition](../design/application.md), line 281.
-- `deploymentTransitionCompleted(action: Value, result: Value) : Value` — [Syncpress application composition](../design/application.md), line 284.
-- `deploymentTransitionWork(action: Value, result: Value) : Value` — [Syncpress application composition](../design/application.md), line 287.
-- `deriveAddress(path: Value) : Value` — [Syncpress application composition](../design/application.md), line 290.
-- `directoryPath(path: Value) : Value` — [Syncpress application composition](../design/application.md), line 293.
-- `isAbsentValue(value: Value) : Value` — [Syncpress application composition](../design/application.md), line 296.
-- `isTextValue(value: Value) : Value` — [Syncpress application composition](../design/application.md), line 299.
-- `joinPath(prefix: Value, name: Value) : Value` — [Syncpress application composition](../design/application.md), line 302.
-- `outputPathAddress(path: Value) : Value` — [Syncpress application composition](../design/application.md), line 305.
-- `pageRenderingError(path: Value, data: Value) : Value` — [Syncpress application composition](../design/application.md), line 308.
-- `pageRenderingErrorDetail(path: Value, data: Value) : Value` — [Syncpress application composition](../design/application.md), line 311.
-- `pageRenderingProfile(path: Value, data: Value) : Value` — [Syncpress application composition](../design/application.md), line 314.
-- `pageRenderingSelectionHasValidity(path: Value, data: Value, valid: Value) : Value` — [Syncpress application composition](../design/application.md), line 317.
-- `pageRenderingTemplate(path: Value, data: Value) : Value` — [Syncpress application composition](../design/application.md), line 320.
-- `patternHasResult(pattern: Value, path: Value, matched: Value) : Value` — [Syncpress application composition](../design/application.md), line 323.
-- `projectAbsoluteSiteUrl(base: Value, origin: Value, address: Value) : Value` — [Syncpress application composition](../design/application.md), line 326.
-- `projectSiteUrl(base: Value, target: Value) : Value` — [Syncpress application composition](../design/application.md), line 329.
-- `prospectiveLocalReferenceAddress(sourcePath: Value, target: Value) : Value` — [Syncpress application composition](../design/application.md), line 332.
-- `publicationTransactionPrefix(destination: Value) : Value` — [Syncpress application composition](../design/application.md), line 335.
-- `relativePath(path: Value, prefix: Value) : Value` — [Syncpress application composition](../design/application.md), line 338.
-- `retargetReference(replacement: Value, original: Value) : Value` — [Syncpress application composition](../design/application.md), line 341.
-- `syncpressCommandName(words: Value) : Value` — [Syncpress application composition](../design/application.md), line 344.
-- `syncpressCommandOperands(words: Value) : Value` — [Syncpress application composition](../design/application.md), line 347.
-- `syncpressCommandValid(words: Value) : Value` — [Syncpress application composition](../design/application.md), line 350.
-- `syncpressMisuse() : Value` — [Syncpress application composition](../design/application.md), line 353.
-- `syncpressUsage() : Value` — [Syncpress application composition](../design/application.md), line 356.
-- `targetHasKind(target: Value, kind: Value) : Value` — [Syncpress application composition](../design/application.md), line 359.
+- `absoluteReferenceAddress(target: String) : String` — [Assets](../design/compositions/Assets.md), line 219.
+- `absoluteReferenceOutputPath(target: String) : String` — [Assets](../design/compositions/Assets.md), line 222.
+- `absoluteReferencePath(target: String) : String` — [Assets](../design/compositions/Assets.md), line 216.
+- `addressOutputPath(address: String) : String` — [Syncpress application types and instances](../design/types.md), line 96.
+- `artifactClaimForNode(node: Configuring.Node) : ArtifactClaim` — [Syncpress application types and instances](../design/types.md), line 78.
+- `artifactClaimForOwner(owner: RouteOwner) : ArtifactClaim` — [Syncpress application types and instances](../design/types.md), line 72.
+- `artifactClaimForRendition(rendition: Transcoding.Rendition) : ArtifactClaim` — [Syncpress application types and instances](../design/types.md), line 75.
+- `asStringLayerValue(value: Layering.Value) : String` — [Sources](../design/compositions/Sources.md), line 168.
+- `asTextValue(value: Configuring.Value) : String` — [Configuration](../design/compositions/Configuration.md), line 114.
+- `atomFeedSource() : String` — [Deployment](../design/compositions/Deployment.md), line 224.
+- `cardAddress(card: Values) : String` — [Deployment](../design/compositions/Deployment.md), line 215.
+- `cardSummary(card: Values) : String` — [Deployment](../design/compositions/Deployment.md), line 227.
+- `cardTitle(card: Values) : String` — [Deployment](../design/compositions/Deployment.md), line 218.
+- `collectionCondition(entry: Configuring.Value) : Cataloging.Condition` — [Configuration](../design/compositions/Configuration.md), line 159.
+- `collectionDirection(entry: Configuring.Value) : Cataloging.Direction` — [Configuration](../design/compositions/Configuration.md), line 147.
+- `collectionSelector(entry: Configuring.Value) : String` — [Configuration](../design/compositions/Configuration.md), line 144.
+- `collectionSort(entry: Configuring.Value) : String` — [Configuration](../design/compositions/Configuration.md), line 153.
+- `configuredPath(paths: Configuring.Value, key: String) : String` — [Syncpress application types and instances](../design/types.md), line 117.
+- `defaultRuleMatch(entry: Configuring.Value) : String` — [Sources](../design/compositions/Sources.md), line 156.
+- `defaultRuleValues(entry: Configuring.Value) : Layering.Values` — [Sources](../design/compositions/Sources.md), line 159.
+- `deployFlag(deploy: Configuring.Value, key: String) : Flag` — [Syncpress application types and instances](../design/types.md), line 126.
+- `deploymentFailureYamlPath(kind: String, key: String) : Configuring.Keys` — [Deployment](../design/compositions/Deployment.md), line 236.
+- `deriveAddress(path: String) : String` — [Sources](../design/compositions/Sources.md), line 171.
+- `domainPolicyFailurePath(section: String, entryKey: String, code: String) : Configuring.Keys` — [Configuration](../design/compositions/Configuration.md), line 165.
+- `excerptSeparator(markdown: Configuring.Value) : String` — [Syncpress application types and instances](../design/types.md), line 120.
+- `fallbackDiagnosticSource(reported: String, fallback: String) : String` — [Rendering](../design/compositions/Rendering.md), line 151.
+- `feedEntryUpdated(card: Values) : String` — [Deployment](../design/compositions/Deployment.md), line 221.
+- `feedField(deploy: Configuring.Value, key: String) : String` — [Syncpress application types and instances](../design/types.md), line 132.
+- `frontMatterRank() : Number` — [Sources](../design/compositions/Sources.md), line 162.
+- `hasCollectionCondition(entry: Configuring.Value) : Flag` — [Configuration](../design/compositions/Configuration.md), line 156.
+- `hasCollectionSort(entry: Configuring.Value) : Flag` — [Configuration](../design/compositions/Configuration.md), line 150.
+- `hasConfiguredFeed(deploy: Configuring.Value) : Flag` — [Syncpress application types and instances](../design/types.md), line 129.
+- `hasRawExcerpt(body: String, separator: String) : Flag` — [Syncpress application types and instances](../design/types.md), line 123.
+- `hasSiteOrigin(site: Configuring.Value) : Flag` — [Syncpress application types and instances](../design/types.md), line 114.
+- `imageFormats(images: Configuring.Value) : Transcoding.Formats` — [Configuration](../design/compositions/Configuration.md), line 141.
+- `imageWidths(images: Configuring.Value) : Transcoding.Widths` — [Configuration](../design/compositions/Configuration.md), line 138.
+- `isAbsentDestination(value: Configuring.Value) : Flag` — [Build](../design/compositions/Build.md), line 461.
+- `isLoopbackHost(host: String) : Flag` — [Sessions](../design/compositions/Sessions.md), line 204.
+- `isNonemptyBoundaryText(value: Configuring.Value) : Flag` — [Build](../design/compositions/Build.md), line 464.
+- `isStringLayerValue(value: Layering.Value) : Flag` — [Sources](../design/compositions/Sources.md), line 165.
+- `joinPath(prefix: String, name: String) : String` — [Assets](../design/compositions/Assets.md), line 207.
+- `markdownExtensions(markdown: Configuring.Value) : Converting.Extensions` — [Configuration](../design/compositions/Configuration.md), line 129.
+- `markdownHeadingIds(markdown: Configuring.Value) : Flag` — [Configuration](../design/compositions/Configuration.md), line 135.
+- `markdownRaw(markdown: Configuring.Value) : Flag` — [Configuration](../design/compositions/Configuration.md), line 132.
+- `normalizeLoopbackHost(host: String) : String` — [Sessions](../design/compositions/Sessions.md), line 207.
+- `outputPathAddress(path: String) : String` — [Syncpress application types and instances](../design/types.md), line 93.
+- `pageSelectionError(path: String, data: Layering.Values) : String` — [Syncpress application types and instances](../design/types.md), line 108.
+- `pageSelectionErrorDetail(path: String, data: Layering.Values) : String` — [Syncpress application types and instances](../design/types.md), line 111.
+- `pageSelectionValid(path: String, data: Layering.Values) : Flag` — [Syncpress application types and instances](../design/types.md), line 102.
+- `pageSubjectForFile(file: Filing.File) : PageSubject` — [Syncpress application types and instances](../design/types.md), line 66.
+- `pageSubjectForPage(page: Paginating.Page) : PageSubject` — [Syncpress application types and instances](../design/types.md), line 69.
+- `paginationBodySource() : String` — [Deployment](../design/compositions/Deployment.md), line 233.
+- `paginationField(entry: Configuring.Value, key: String) : String` — [Syncpress application types and instances](../design/types.md), line 135.
+- `paginationPerPage(entry: Configuring.Value) : Number` — [Configuration](../design/compositions/Configuration.md), line 162.
+- `paginationSourcePath(name: String, number: Number) : String` — [Syncpress application types and instances](../design/types.md), line 138.
+- `patternMatches(pattern: String, path: String) : Flag` — [Syncpress application types and instances](../design/types.md), line 90.
+- `projectAbsoluteSiteUrl(base: String, origin: String, address: String) : String` — [Configuration](../design/compositions/Configuration.md), line 126.
+- `projectSiteUrl(base: String, target: String) : String` — [Configuration](../design/compositions/Configuration.md), line 123.
+- `prospectiveLocalReferenceAddress(sourcePath: String, target: String) : String` — [Assets](../design/compositions/Assets.md), line 213.
+- `publicationTransactionPrefix(destination: String) : String` — [Syncpress application types and instances](../design/types.md), line 99.
+- `redirectDisplayLabel(from: String) : String` — [Build](../design/compositions/Build.md), line 467.
+- `redirectHtmlDocument(target: String, canonical: String) : String` — [Deployment](../design/compositions/Deployment.md), line 212.
+- `retargetReference(replacement: String, original: String) : String` — [Assets](../design/compositions/Assets.md), line 210.
+- `routeOwnerForFile(file: Filing.File) : RouteOwner` — [Syncpress application types and instances](../design/types.md), line 57.
+- `routeOwnerForPage(page: Paginating.Page) : RouteOwner` — [Syncpress application types and instances](../design/types.md), line 63.
+- `routeOwnerForRedirect(redirect: Redirecting.Redirect) : RouteOwner` — [Syncpress application types and instances](../design/types.md), line 60.
+- `selectPageProfile(path: String, data: Layering.Values) : String` — [Syncpress application types and instances](../design/types.md), line 105.
+- `selectPageTemplate(data: Layering.Values) : String` — [Rendering](../design/compositions/Rendering.md), line 148.
+- `selectRawExcerpt(body: String, separator: String) : String` — [Sources](../design/compositions/Sources.md), line 174.
+- `siteBasePath(site: Configuring.Value) : String` — [Configuration](../design/compositions/Configuration.md), line 117.
+- `siteOrigin(site: Configuring.Value) : String` — [Configuration](../design/compositions/Configuration.md), line 120.
+- `sitemapXmlSource() : String` — [Syncpress application types and instances](../design/types.md), line 87.
+- `syncpressCommandName(words: Commanding.Arguments) : String` — [Sessions](../design/compositions/Sessions.md), line 213.
+- `syncpressCommandOperands(words: Commanding.Arguments) : Commanding.Arguments` — [Sessions](../design/compositions/Sessions.md), line 216.
+- `syncpressCommandPort(words: Commanding.Arguments) : Number` — [Sessions](../design/compositions/Sessions.md), line 219.
+- `syncpressCommandValid(words: Commanding.Arguments) : Flag` — [Sessions](../design/compositions/Sessions.md), line 210.
+- `syncpressConfigSchema() : Configuring.Schema` — [Syncpress application types and instances](../design/types.md), line 81.
+- `syncpressMisuse() : String` — [Sessions](../design/compositions/Sessions.md), line 225.
+- `syncpressUsage() : String` — [Sessions](../design/compositions/Sessions.md), line 222.
+- `targetKind(target: String) : String` — [Assets](../design/compositions/Assets.md), line 204.
+- `textOr(value: Configuring.Value, otherwise: String) : String` — [Deployment](../design/compositions/Deployment.md), line 230.
+- `trustedBodyPaths() : Templating.Paths` — [Rendering](../design/compositions/Rendering.md), line 154.
+- `trustedLayoutPaths() : Templating.Paths` — [Syncpress application types and instances](../design/types.md), line 84.
 
 ## Views
 
 _Views name reusable conditions. Multiple `where` blocks are alternatives._
 
-### absolute site URL of address (address)
+### UTF-8 site settings document
 
-Authored path: `fullSite.calculations.AbsoluteSiteUrl`.
-- Covered by [Syncpress application composition](../design/application.md), line 201.
-
-```view
-absolute site URL of address (address) — inputs (address); outputs (url); bindings (base, origin) — answers at most one (url)
-  where
-    Governing._site () has (base)
-    Governing._origin () has (origin)
-    url is projectAbsoluteSiteUrl (address, base, origin)
-    isTextValue (value: url)
-```
-
-### active deployment work returned by queue transition (action, result)
+Authored path: `fullSite.configuration.SettingsDocument`.
+- Covered by [Build](../design/compositions/Build.md), line 161.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 24.
 
 ```view
-active deployment work returned by queue transition (action, result) — inputs (action, result); outputs (work); bindings () — answers at most one (work)
+UTF-8 site settings document — inputs (); outputs (file, text); bindings (root) — answers at most one (file, text)
   where
-    work is deploymentTransitionWork (action, result)
-    isTextValue (value: work)
-    Deploying._work (work) has (status: "active")
-```
-
-### address of output path (path)
-
-Authored path: `fullSite.calculations.OutputPathAddress`.
-- Covered by [Syncpress application composition](../design/application.md), line 206.
-
-```view
-address of output path (path) — inputs (path); outputs (address); bindings () — answers at most one (address)
-  where
-    address is outputPathAddress (path)
-    isTextValue (value: address)
-```
-
-### committable deployment work of producer (producer)
-
-```view
-committable deployment work of producer (producer) — inputs (producer); outputs (work); bindings () — answers at most one (work)
-  where Deploying._forProducer (producer) has (kind: "nojekyll", status: "active", work)
-  where Deploying._forProducer (producer) has (status: "prepared", work)
-```
-
-### content document file
-
-Authored path: `fullSite.views.ContentDocumentFile`.
-- Covered by [Syncpress application composition](../design/application.md), line 222.
-
-```view
-content document file — inputs (); outputs (file, text); bindings (root, path) — answers any number of (file, text)
-  where
-    Filing._named (name: "content") has (root)
-    Filing._under (prefix: "", root) has (file, path)
-    patternHasResult (matched: true, path, pattern: "**/*.md")
-    Filing._text (file) has (text)
-  where
-    Filing._named (name: "content") has (root)
-    Filing._under (prefix: "", root) has (file, path)
-    patternHasResult (matched: true, path, pattern: "**/*.html")
+    Filing._named (name: "settings") has (root)
+    Filing._at (path: "site.yaml", root) has (file)
     Filing._text (file) has (text)
 ```
 
-### relative body reference of source (source)
+### accepted configuration file
 
-Authored path: `fullSite.references.RelativeBodyReference`.
-- Covered by [Syncpress application composition](../design/application.md), line 218.
+Authored path: `fullSite.configuration.AcceptedConfigFile`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 30.
 
 ```view
-relative body reference of source (source) — inputs (source); outputs (rendering, page, reference, raw, role); bindings () — answers any number of (rendering, page, reference, raw, role)
+accepted configuration file — inputs (); outputs (file); bindings (root) — answers at most one (file)
   where
-    Referencing._source (source) has (part: "body", subject: rendering)
-    RenderTracking._active (rendering) has (subject: page)
-    Referencing._references (source) has (raw, reference, role)
-    targetHasKind (kind: "relative", target: raw)
+    Filing._named (name: "settings") has (root)
+    Filing._at (path: "site.yaml", root) has (file)
+    Configuring._accepted (subject: file)
 ```
 
-### resolved local body reference of source (source)
+### accepted deployment settings
 
-Authored path: `fullSite.references.ResolvedLocalBodyReference`.
-- Covered by [Syncpress application composition](../design/application.md), line 219.
+Authored path: `fullSite.configuration.ConfiguredDeploy`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 37.
 
 ```view
-resolved local body reference of source (source) — inputs (source); outputs (rendering, page, reference, raw, role, target); bindings () — answers any number of (rendering, page, reference, raw, role, target)
+accepted deployment settings — inputs (); outputs (deploy); bindings (file) — answers at most one (deploy)
   where
-    view "relative body reference of source (source)" with (source) has (page, raw, reference, rendering, role)
-    Filing._resolve (address: raw, file: page) has (target)
+    view "accepted configuration file" has (file)
+    Configuring._value (path: ["deploy"], subject: file) has (value: deploy)
 ```
 
-### unrouted content body asset of source (source)
+### a required publication outcome is missing
 
-Authored path: `fullSite.references.UnroutedContentBodyAsset`.
-- Covered by [Syncpress application composition](../design/application.md), line 220.
-
-```view
-unrouted content body asset of source (source) — inputs (source); outputs (rendering, page, reference, raw, role, asset, sourcePath, content); bindings (root) — answers any number of (rendering, page, reference, raw, role, asset, sourcePath, content)
-  where
-    view "resolved local body reference of source (source)" with (source) has (page, raw, reference, rendering, role, target: asset)
-    no Routing._address (owner: asset)
-    no DocumentParsing._document (subject: asset)
-    Filing._file (file: asset) has (content, path: sourcePath, root)
-    Filing._root (root) has (name: "content")
-```
-
-### copyable body asset of source (source)
+Authored path: `fullSite.build.IncompletePublicationOutcome`.
+- Covered by [Build](../design/compositions/Build.md), line 396.
 
 ```view
-copyable body asset of source (source) — inputs (source); outputs (rendering, page, reference, raw, asset, sourcePath, content); bindings () — answers any number of (rendering, page, reference, raw, asset, sourcePath, content)
-  where view "unrouted content body asset of source (source)" with (source) has (asset, content, page, raw, reference, rendering, sourcePath) and not (role: "image")
+a required publication outcome is missing — inputs (); outputs (); bindings (producer, address, claim, path, file, node, deploy, enabled)
   where
-    view "unrouted content body asset of source (source)" with (source) has (asset, content, page, raw, reference, rendering, role: "image", sourcePath)
-    patternHasResult (matched: false, path: sourcePath, pattern: "**/*.{avif,gif,jpeg,jpg,png,webp}")
-```
-
-### derived address of path (path)
-
-Authored path: `fullSite.calculations.DerivedAddress`.
-- Covered by [Syncpress application composition](../design/application.md), line 203.
-
-```view
-derived address of path (path) — inputs (path); outputs (address); bindings () — answers at most one (address)
-  where
-    address is deriveAddress (path)
-    isTextValue (value: address)
-```
-
-### directory prefix of path (path)
-
-Authored path: `fullSite.calculations.DirectoryPath`.
-- Covered by [Syncpress application composition](../design/application.md), line 204.
-
-```view
-directory prefix of path (path) — inputs (path); outputs (prefix); bindings () — answers at most one (prefix)
-  where
-    prefix is directoryPath (path)
-    isTextValue (value: prefix)
-```
-
-### held body reference of source (source)
-
-```view
-held body reference of source (source) — inputs (source); outputs (reference, raw); bindings () — answers any number of (reference, raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "absolute", target: raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "external", target: raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "fragment", target: raw)
-```
-
-### held deployment layout reference of source (source)
-
-```view
-held deployment layout reference of source (source) — inputs (source); outputs (reference, raw); bindings () — answers any number of (reference, raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "external", target: raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "fragment", target: raw)
-```
-
-### held layout reference of source (source)
-
-```view
-held layout reference of source (source) — inputs (source); outputs (reference, raw); bindings () — answers any number of (reference, raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "external", target: raw)
-  where
-    Referencing._references (source) has (raw, reference)
-    targetHasKind (kind: "fragment", target: raw)
-```
-
-### the settled site build of job (job)
-
-Authored path: `fullSite.endpoints.SettledSiteBuild`.
-- Covered by [Syncpress application composition](../design/application.md), line 213.
-
-```view
-the settled site build of job (job) — inputs (job); outputs (state); bindings () — answers at most one (state)
-  where
-    Phasing._job (job) has (name: "site-build")
-    Phasing._outcome (job) has (state)
-```
-
-### unsettled route owner
-
-Authored path: `fullSite.endpoints.UnsettledRouteOwners`.
-- Covered by [Syncpress application composition](../design/application.md), line 214.
-
-```view
-unsettled route owner — inputs (); outputs (owner); bindings () — answers any number of (owner)
-  where
-    Routing._claims () has (owner)
-    no DependencyTracking._current (subject: owner)
-```
-
-### job (job) is a publishable site build
-
-Authored path: `fullSite.endpoints.PublishableSiteBuild`.
-- Covered by [Syncpress application composition](../design/application.md), line 212.
-
-```view
-job (job) is a publishable site build — inputs (job); outputs (); bindings ()
-  where
-    view "the settled site build of job (job)" with (job) has (state: "finished")
-    Diagnosing._clean () has (clean: true)
-    Deploying._outcome () has (state: "completed")
-    no view "unsettled route owner"
-```
-
-### output path of address (address)
-
-Authored path: `fullSite.calculations.AddressOutputPath`.
-- Covered by [Syncpress application composition](../design/application.md), line 202.
-
-```view
-output path of address (address) — inputs (address); outputs (path); bindings () — answers at most one (path)
-  where
+    Routing._claims () has (address, owner: producer)
     path is addressOutputPath (address)
-    isTextValue (value: path)
+    claim is artifactClaimForOwner (owner: producer)
+    no Manifesting._claim (claim, path, producer)
+  where
+    view "accepted deployment settings" has (deploy)
+    enabled is deployFlag (deploy, key: "sitemap")
+    enabled is among [true]
+    view "accepted configuration file" has (file)
+    Configuring._node (path: ["deploy", "sitemap"], subject: file) has (node)
+    producer is routeOwnerForFile (file)
+    claim is artifactClaimForNode (node)
+    no Manifesting._claim (claim, path: "sitemap.xml", producer)
 ```
 
-### path (path) relative to prefix (prefix)
+### authored content document file
 
-Authored path: `fullSite.calculations.RelativePath`.
-- Covered by [Syncpress application composition](../design/application.md), line 208.
+Authored path: `fullSite.sources.ContentDocumentFile`.
+- Covered by [Sources](../design/compositions/Sources.md), line 31.
 
 ```view
-path (path) relative to prefix (prefix) — inputs (path, prefix); outputs (relative); bindings () — answers at most one (relative)
+authored content document file — inputs (); outputs (file, path); bindings (root, matches) — answers any number of (file, path)
   where
-    relative is relativePath (path, prefix)
-    isTextValue (value: relative)
+    Filing._named (name: "content") has (root)
+    Filing._under (prefix: "", root) has (file, path)
+    matches is patternMatches (path, pattern: "**/*.{md,html}")
+    matches is among [true]
 ```
 
-### path joining prefix (prefix) and name (name)
+### published content document
 
-Authored path: `fullSite.calculations.JoinedPath`.
-- Covered by [Syncpress application composition](../design/application.md), line 205.
+Authored path: `fullSite.sources.PublishedContentDocument`.
+- Covered by [Sources](../design/compositions/Sources.md), line 68.
 
 ```view
-path joining prefix (prefix) and name (name) — inputs (prefix, name); outputs (path); bindings () — answers at most one (path)
+published content document — inputs (); outputs (file, path, body, bodyLine, owner, data); bindings () — answers any number of (file, path, body, bodyLine, owner, data)
   where
-    path is joinPath (name, prefix)
-    isTextValue (value: path)
+    view "authored content document file" has (file, path)
+    DocumentParsing._document (subject: file) has (body, bodyLine)
+    Layering._present (subject: file)
+    Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
+    Layering._resolved (subject: file) has (values: data)
+    owner is routeOwnerForFile (file)
 ```
 
-### pending failed rendering cleanup
+### authored routed page
 
-Authored path: `fullSite.render.PendingFailedRenderingCleanup`.
-- Covered by [Syncpress application composition](../design/application.md), line 221.
+Authored path: `fullSite.sources.AuthoredRoutedPage`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 15.
+- Covered by [Sources](../design/compositions/Sources.md), line 101.
 
 ```view
-pending failed rendering cleanup — inputs (); outputs (page, rendering); bindings (dependencyAttempt, emissionAttempt) — answers any number of (page, rendering)
+authored routed page — inputs (); outputs (file, path, body, bodyLine, owner, data, address); bindings () — answers any number of (file, path, body, bodyLine, owner, data, address)
   where
-    RenderTracking._all () has (emissionAttempt, rendering, stage: "failed", subject: page)
-    RenderTracking._latest (subject: page) has (rendering)
-    Emitting._open (producer: page) has (attempt: emissionAttempt)
-  where
-    RenderTracking._all () has (dependencyAttempt, rendering, stage: "failed", subject: page)
-    RenderTracking._latest (subject: page) has (rendering)
-    DependencyTracking._attempt (subject: page) has (attempt: dependencyAttempt)
-    DependencyTracking._state (subject: page) has (state: "building")
+    view "published content document" has (body, bodyLine, data, file, owner, path)
+    Routing._address (owner) has (address)
 ```
 
-### primary raster body asset reference of source (source)
+### a required render outcome is missing
 
-Authored path: `fullSite.images.RasterBodyAssetReference`.
-- Covered by [Syncpress application composition](../design/application.md), line 215.
+Authored path: `fullSite.build.IncompleteRenderOutcome`.
+- Covered by [Build](../design/compositions/Build.md), line 369.
 
 ```view
-primary raster body asset reference of source (source) — inputs (source); outputs (rendering, page, reference, raw, image, sourcePath, content); bindings () — answers any number of (rendering, page, reference, raw, image, sourcePath, content)
+a required render outcome is missing — inputs (); outputs (); bindings (root, file, path, digest, producer, claim, subject, address, redirect, page, series, deploy, enabled, node)
   where
-    view "unrouted content body asset of source (source)" with (source) has (asset: image, content, page, raw, reference, rendering, role: "image", sourcePath)
-    patternHasResult (matched: true, path: sourcePath, pattern: "**/*.{avif,gif,jpeg,jpg,png,webp}")
+    Filing._named (name: "public") has (root)
+    Filing._under (prefix: "", root) has (digest, file, path)
+    producer is routeOwnerForFile (file)
+    claim is artifactClaimForOwner (owner: producer)
+    no Manifesting._claim (claim, path, producer) has (digest)
+  where
+    view "authored routed page" has (file)
+    subject is pageSubjectForFile (file)
+    no Referencing._finished (part: "layout", subject)
+  where
+    view "authored routed page" has (address, owner: producer)
+    path is addressOutputPath (address)
+    claim is artifactClaimForOwner (owner: producer)
+    no Manifesting._claim (claim, path, producer)
+  where
+    Redirecting._all () has (from: address, redirect)
+    producer is routeOwnerForRedirect (redirect)
+    no Routing._owner (address) has (owner: producer)
+  where
+    Redirecting._all () has (from: address, redirect)
+    producer is routeOwnerForRedirect (redirect)
+    claim is artifactClaimForOwner (owner: producer)
+    path is addressOutputPath (address)
+    no Manifesting._claim (claim, path, producer)
+  where Paginating._allSeries () has (paginated: false)
+  where
+    Paginating._allSeries () has (series)
+    Paginating._pages (series) has (address, page)
+    producer is routeOwnerForPage (page)
+    no Routing._owner (address) has (owner: producer)
+  where
+    Paginating._allSeries () has (series)
+    Paginating._pages (series) has (page)
+    subject is pageSubjectForPage (page)
+    no Referencing._finished (part: "layout", subject)
+  where
+    Paginating._allSeries () has (series)
+    Paginating._pages (series) has (address, page)
+    producer is routeOwnerForPage (page)
+    claim is artifactClaimForOwner (owner: producer)
+    path is addressOutputPath (address)
+    no Manifesting._claim (claim, path, producer)
+  where
+    view "accepted deployment settings" has (deploy)
+    enabled is deployFlag (deploy, key: "requireNotFound")
+    enabled is among [true]
+    no view "authored routed page" has (address: "/404.html")
+  where
+    view "accepted deployment settings" has (deploy)
+    enabled is deployFlag (deploy, key: "nojekyll")
+    enabled is among [true]
+    view "accepted configuration file" has (file)
+    Configuring._node (path: ["deploy", "nojekyll"], subject: file) has (node)
+    producer is routeOwnerForFile (file)
+    claim is artifactClaimForNode (node)
+    no Manifesting._claim (claim, path: ".nojekyll", producer)
+  where
+    view "accepted deployment settings" has (deploy)
+    enabled is hasConfiguredFeed (deploy)
+    enabled is among [true]
+    view "accepted configuration file" has (file)
+    Configuring._node (path: ["deploy", "feed"], subject: file) has (node)
+    producer is routeOwnerForFile (file)
+    claim is artifactClaimForNode (node)
+    path is feedField (deploy, key: "path")
+    no Manifesting._claim (claim, path, producer)
 ```
 
-### prospective URL for local reference (raw) from source path (sourcePath)
+### accepted Markdown settings
+
+Authored path: `fullSite.configuration.ConfiguredMarkdown`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 36.
 
 ```view
-prospective URL for local reference (raw) from source path (sourcePath) — inputs (raw, sourcePath); outputs (value, target); bindings () — answers at most one (value, target)
+accepted Markdown settings — inputs (); outputs (markdown); bindings (file) — answers at most one (markdown)
   where
-    value is prospectiveLocalReferenceAddress (sourcePath, target: raw)
-    isTextValue (value)
-    target is absoluteReferencePath (target: value)
-    isTextValue (value: target)
+    view "accepted configuration file" has (file)
+    Configuring._value (path: ["markdown"], subject: file) has (value: markdown)
 ```
 
-### responsive body image embedding (embedding)
+### a required source outcome is missing
 
-Authored path: `fullSite.images.ResponsiveBodyImageEmbedding`.
-- Covered by [Syncpress application composition](../design/application.md), line 216.
+Authored path: `fullSite.build.IncompleteSourceOutcome`.
+- Covered by [Build](../design/compositions/Build.md), line 358.
 
 ```view
-responsive body image embedding (embedding) — inputs (embedding); outputs (rendering, page, original); bindings (source, reference, raw, image) — answers at most one (rendering, page, original)
+a required source outcome is missing — inputs (); outputs (); bindings (file, root, path, owner, body, markdown, separator, hasExcerpt, catalog)
   where
-    Embedding._embedding (embedding) has (subject: reference)
-    Referencing._reference (reference) has (raw, role: "image", source)
-    Referencing._source (source) has (part: "body", subject: rendering)
-    RenderTracking._active (rendering) has (subject: page)
-    targetHasKind (kind: "relative", target: raw)
-    Filing._resolve (address: raw, file: page) has (target: image)
-    Transcoding._original (subject: image) has (original)
+    Filing._named (name: "templates") has (root)
+    Filing._under (prefix: "", root) has (path)
+    no Templating._template (name: path)
+  where
+    view "authored content document file" has (file)
+    no DocumentParsing._document (subject: file)
+  where
+    view "authored content document file" has (file)
+    no Layering._present (subject: file)
+  where
+    view "published content document" has (owner)
+    no Routing._address (owner)
+  where
+    view "authored routed page" has (body, file)
+    view "accepted Markdown settings" has (markdown)
+    separator is excerptSeparator (markdown)
+    hasExcerpt is hasRawExcerpt (body, separator)
+    hasExcerpt is among [true]
+    no Converting._for (part: "excerpt", subject: file)
+  where
+    view "published content document" has (file)
+    Cataloging._catalogs () has (catalog)
+    no Cataloging._evaluated (catalog, item: file)
 ```
 
-### retargeted reference from original (original) to replacement (replacement)
+### accepted site settings
 
-Authored path: `fullSite.calculations.RetargetedReference`.
-- Covered by [Syncpress application composition](../design/application.md), line 209.
+Authored path: `fullSite.configuration.SiteSettings`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 32.
 
 ```view
-retargeted reference from original (original) to replacement (replacement) — inputs (replacement, original); outputs (target); bindings () — answers at most one (target)
+accepted site settings — inputs (); outputs (site, base); bindings (file) — answers at most one (site, base)
   where
-    target is retargetReference (original, replacement)
-    isTextValue (value: target)
+    view "accepted configuration file" has (file)
+    Configuring._value (path: ["site"], subject: file) has (value: site)
+    base is siteBasePath (site)
 ```
 
-### routed deployment work (work)
+### absolute address for (address)
+
+Authored path: `fullSite.configuration.AbsoluteSiteUrl`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 43.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 51.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 88.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 131.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 152.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 34.
 
 ```view
-routed deployment work (work) — inputs (work); outputs (owner, address); bindings () — answers at most one (owner, address)
-  where Deploying._work (work) has (from: address, kind: "redirect", owner)
-  where Deploying._work (work) has (address, kind: "pagination-page", owner)
+absolute address for (address) — inputs (address); outputs (url); bindings (site, base, origin, configured) — answers at most one (url)
+  where
+    view "accepted site settings" has (base, site)
+    configured is hasSiteOrigin (site)
+    configured is among [true]
+    origin is siteOrigin (site)
+    url is projectAbsoluteSiteUrl (address, base, origin)
 ```
 
-### site URL of target (target)
+### accepted configuration has undeclared policy
 
-Authored path: `fullSite.calculations.SiteUrl`.
-- Covered by [Syncpress application composition](../design/application.md), line 210.
+Authored path: `fullSite.build.UndeclaredDomainPolicy`.
+- Covered by [Build](../design/compositions/Build.md), line 344.
 
 ```view
-site URL of target (target) — inputs (target); outputs (url); bindings (base) — answers at most one (url)
+accepted configuration has undeclared policy — inputs (); outputs (); bindings (file, name)
   where
-    Governing._site () has (base)
+    view "accepted configuration file" has (file)
+    Configuring._entries (path: ["collections"], subject: file) has (key: name)
+    no Cataloging._named (name)
+  where
+    view "accepted configuration file" has (file)
+    Configuring._entries (path: ["deploy", "redirects"], subject: file) has (key: name)
+    no Redirecting._redirect (from: name)
+  where
+    view "accepted configuration file" has (file)
+    Configuring._entries (path: ["deploy", "pagination"], subject: file) has (key: name)
+    no Paginating._series (name)
+```
+
+### accepted paths
+
+Authored path: `fullSite.configuration.ConfiguredPaths`.
+- Covered by [Build](../design/compositions/Build.md), line 170.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 35.
+
+```view
+accepted paths — inputs (); outputs (paths); bindings (file) — answers at most one (paths)
+  where
+    view "accepted configuration file" has (file)
+    Configuring._value (path: ["paths"], subject: file) has (value: paths)
+```
+
+### configuration is complete
+
+Authored path: `fullSite.build.ConfigurationComplete`.
+- Covered by [Build](../design/compositions/Build.md), line 168.
+- Covered by [Build](../design/compositions/Build.md), line 339.
+
+```view
+configuration is complete — inputs (); outputs (); bindings (place, file)
+  where
+    Locating._base ()
+    Locating._named (name: "settings") has (place)
+    Locating._place (place) has (contained: true, resolved: true)
+    view "accepted configuration file" has (file)
+    Filing._text (file)
+    Diagnosing._clean () has (clean: true)
+    Converting._profile (name: "markdown")
+    Converting._profile (name: "verbatim")
+    Transcoding._policy ()
+    no view "accepted configuration has undeclared policy"
+```
+
+### relative body references in (source)
+
+Authored path: `fullSite.assets.RelativeBodyReference`.
+- Covered by [Assets](../design/compositions/Assets.md), line 18.
+
+```view
+relative body references in (source) — inputs (source); outputs (producer, file, pagePath, reference, raw, role, status); bindings (subject, kind) — answers any number of (producer, file, pagePath, reference, raw, role, status)
+  where
+    Referencing._source (source) has (part: "body", subject)
+    view "authored routed page" has (file, owner: producer, path: pagePath)
+    subject is pageSubjectForFile (file)
+    Referencing._references (source) has (raw, reference, role)
+    kind is targetKind (target: raw)
+    kind is among ["relative"]
+    Filing._resolution (address: raw, file) has (status)
+```
+
+### resolved local body references in (source)
+
+Authored path: `fullSite.assets.ResolvedLocalBodyReference`.
+- Covered by [Assets](../design/compositions/Assets.md), line 33.
+
+```view
+resolved local body references in (source) — inputs (source); outputs (producer, file, pagePath, reference, raw, role, target, path, assetOwner); bindings (root) — answers any number of (producer, file, pagePath, reference, raw, role, target, path, assetOwner)
+  where
+    view "relative body references in (source)" with (source) has (file, pagePath, producer, raw, reference, role, status: "found")
+    Filing._resolve (address: raw, file) has (path, target)
+    Filing._named (name: "content") has (root)
+    Filing._file (file: target) has (root)
+    assetOwner is routeOwnerForFile (file: target)
+```
+
+### unrouted content assets in (source)
+
+Authored path: `fullSite.assets.UnroutedContentBodyAsset`.
+- Covered by [Assets](../design/compositions/Assets.md), line 39.
+
+```view
+unrouted content assets in (source) — inputs (source); outputs (producer, reference, raw, role, target, path, assetOwner); bindings () — answers any number of (producer, reference, raw, role, target, path, assetOwner)
+  where
+    view "resolved local body references in (source)" with (source) has (assetOwner, path, producer, raw, reference, role, target)
+    no Routing._address (owner: assetOwner)
+    no DocumentParsing._document (subject: target)
+```
+
+### copyable references in (source)
+
+Authored path: `fullSite.assets.CopyableBodyAsset`.
+- Covered by [Assets](../design/compositions/Assets.md), line 48.
+
+```view
+copyable references in (source) — inputs (source); outputs (producer, reference, raw, target, path, assetOwner); bindings (role, matches) — answers any number of (producer, reference, raw, target, path, assetOwner)
+  where
+    view "unrouted content assets in (source)" with (source) has (assetOwner, path, producer, raw, reference, role, target)
+    role is among ["image-candidate", "source-candidate", "input-image", "poster", "media-source", "hyperlink", "download", "base", "link-resource", "media", "script", "frame", "embedded-resource", "track"]
+  where
+    view "unrouted content assets in (source)" with (source) has (assetOwner, path, producer, raw, reference, role: "image", target)
+    matches is patternMatches (path, pattern: "**/*.{avif,gif,jpeg,jpg,png,webp}")
+    matches is among [false]
+```
+
+### deployed address for (target)
+
+Authored path: `fullSite.configuration.SiteUrl`.
+- Covered by [Assets](../design/compositions/Assets.md), line 163.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 38.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 87.
+
+```view
+deployed address for (target) — inputs (target); outputs (url); bindings (base) — answers at most one (url)
+  where
+    view "accepted site settings" has (base)
     url is projectSiteUrl (base, target)
-    isTextValue (value: url)
 ```
 
-### site-absolute reference (raw) names a routed address
+### deployment owner (owner) of (kind)
+
+Authored path: `fullSite.deployment.DeploymentRouteOwner`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 170.
 
 ```view
-site-absolute reference (raw) names a routed address — inputs (raw); outputs (); bindings (address)
+deployment owner (owner) of (kind) — inputs (owner, kind); outputs (key); bindings (redirect, series, page) — answers at most one (key)
   where
-    address is absoluteReferenceAddress (target: raw)
-    isTextValue (value: address)
+    kind is among ["redirect"]
+    Redirecting._all () has (from: key, redirect)
+    owner is routeOwnerForRedirect (redirect)
+  where
+    kind is among ["pagination"]
+    Paginating._allSeries () has (name: key, series)
+    Paginating._pages (series) has (page)
+    owner is routeOwnerForPage (page)
+```
+
+### deployment artifact (claim) from (producer) of (kind)
+
+Authored path: `fullSite.deployment.DeploymentArtifactClaim`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 174.
+
+```view
+deployment artifact (claim) from (producer) of (kind) — inputs (producer, claim, kind); outputs (keys); bindings (key, file, node) — answers at most one (keys)
+  where
+    kind is among ["redirect", "pagination"]
+    view "deployment owner (owner) of (kind)" with (kind, owner: producer) has (key)
+    claim is artifactClaimForOwner (owner: producer)
+    keys is deploymentFailureYamlPath (key, kind)
+  where
+    kind is among ["nojekyll", "feed", "sitemap"]
+    view "accepted configuration file" has (file)
+    producer is routeOwnerForFile (file)
+    keys is deploymentFailureYamlPath (key: "", kind)
+    Configuring._node (path: keys, subject: file) has (node)
+    claim is artifactClaimForNode (node)
+```
+
+### display label for (owner)
+
+Authored path: `fullSite.build.RouteOwnerLabel`.
+- Covered by [Build](../design/compositions/Build.md), line 305.
+- Covered by [Build](../design/compositions/Build.md), line 438.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 194.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 144.
+- Covered by [Sources](../design/compositions/Sources.md), line 98.
+- Covered by [Sources](../design/compositions/Sources.md), line 152.
+
+```view
+display label for (owner) — inputs (owner); outputs (label); bindings (file, redirect, from, series, name, page, number) — answers at most one (label)
+  where
+    Filing._files () has (file, path: label)
+    owner is routeOwnerForFile (file)
+  where
+    Redirecting._all () has (from, redirect)
+    owner is routeOwnerForRedirect (redirect)
+    label is redirectDisplayLabel (from)
+  where
+    Paginating._allSeries () has (name, series)
+    Paginating._pages (series) has (number, page)
+    owner is routeOwnerForPage (page)
+    label is paginationSourcePath (name, number)
+```
+
+### final canonical site references
+
+Authored path: `fullSite.assets.FinalLayoutAbsoluteReference`.
+- Covered by [Assets](../design/compositions/Assets.md), line 181.
+
+```view
+final canonical site references — inputs (); outputs (raw); bindings (file, page, series, subject, source, kind) — answers any number of (raw)
+  where
+    view "authored routed page" has (file)
+    subject is pageSubjectForFile (file)
+    Referencing._finished (part: "layout", subject) has (source)
+    Referencing._references (source) has (raw)
+    kind is targetKind (target: raw)
+    kind is among ["absolute"]
+  where
+    Paginating._allSeries () has (series)
+    Paginating._pages (series) has (page)
+    subject is pageSubjectForPage (page)
+    Referencing._finished (part: "layout", subject) has (source)
+    Referencing._references (source) has (raw)
+    kind is targetKind (target: raw)
+    kind is among ["absolute"]
+```
+
+### input to (owner)
+
+Authored path: `fullSite.build.InspectionInput`.
+- Covered by [Build](../design/compositions/Build.md), line 449.
+
+```view
+input to (owner) — inputs (owner); outputs (input); bindings (file, subject) — answers any number of (input)
+  where
+    view "display label for (owner)" with (owner)
+    view "accepted configuration file" has (file)
+    Filing._file (file) has (path: input)
+  where view "authored routed page" has (owner, path: input)
+  where
+    view "authored routed page" has (file, owner)
+    subject is pageSubjectForFile (file)
+    Templating._subjectTree (part: "layout", subject) has (used: input)
+  where
+    view "authored routed page" has (file, owner)
+    subject is pageSubjectForFile (file)
+    Templating._subjectTree (part: "body", subject) has (used: input)
+```
+
+### inspection owner for (target)
+
+Authored path: `fullSite.build.InspectionOwner`.
+- Covered by [Build](../design/compositions/Build.md), line 307.
+
+```view
+inspection owner for (target) — inputs (target); outputs (owner); bindings (root, file) — answers at most one (owner)
+  where Routing._owner (address: target) has (owner)
+  where
+    no Routing._owner (address: target)
+    Filing._named (name: "content") has (root)
+    Filing._at (path: target, root) has (file)
+    DocumentParsing._document (subject: file)
+    owner is routeOwnerForFile (file)
+```
+
+### invalid Atom entry in (catalog)
+
+Authored path: `fullSite.deployment.InvalidFeedEntry`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 44.
+
+```view
+invalid Atom entry in (catalog) — inputs (catalog); outputs (item); bindings (card, address, updated) — answers any number of (item)
+  where
+    Cataloging._entries (catalog) has (card, item)
+    address is cardAddress (card)
+    no Routing._owner (address)
+  where
+    Cataloging._entries (catalog) has (card, item)
+    address is cardAddress (card)
     Routing._owner (address)
+    updated is feedEntryUpdated (card)
+    updated is among [""]
 ```
 
-### site-absolute reference (raw) names an emitted path
+### invalid rendering selection for (file)
+
+Authored path: `fullSite.rendering.InvalidPageSelection`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 20.
 
 ```view
-site-absolute reference (raw) names an emitted path — inputs (raw); outputs (); bindings (path)
+invalid rendering selection for (file) — inputs (file); outputs (code, detail); bindings (path, data, valid) — answers at most one (code, detail)
   where
+    Filing._file (file) has (path)
+    Layering._resolved (subject: file) has (values: data)
+    valid is pageSelectionValid (data, path)
+    valid is among [false]
+    code is pageSelectionError (data, path)
+    detail is pageSelectionErrorDetail (data, path)
+```
+
+### layer row for document file (file)
+
+Authored path: `fullSite.sources.DocumentLayerRow`.
+- Covered by [Sources](../design/compositions/Sources.md), line 43.
+
+```view
+layer row for document file (file) — inputs (file); outputs (rank, values); bindings (configFile, entry, pattern, matches, path) — answers any number of (rank, values)
+  where
+    Filing._file (file) has (path)
+    view "accepted configuration file" has (file: configFile)
+    Configuring._items (path: ["defaults"], subject: configFile) has (index: rank, value: entry)
+    pattern is defaultRuleMatch (entry)
+    matches is patternMatches (path, pattern)
+    matches is among [true]
+    values is defaultRuleValues (entry)
+  where
+    DocumentParsing._document (subject: file) has (attributes: values)
+    rank is frontMatterRank
+```
+
+### missing canonical site references
+
+Authored path: `fullSite.assets.MissingAbsoluteReference`.
+- Covered by [Assets](../design/compositions/Assets.md), line 185.
+
+```view
+missing canonical site references — inputs (); outputs (missingPath); bindings (raw, address, path) — answers any number of (missingPath)
+  where
+    view "final canonical site references" has (raw)
+    address is absoluteReferenceAddress (target: raw)
     path is absoluteReferenceOutputPath (target: raw)
-    isTextValue (value: path)
-    Emitting._intent (path)
+    no Routing._owner (address)
+    no Manifesting._intent (path)
+    missingPath is absoluteReferencePath (target: raw)
 ```
 
-### site-absolute reference in a completed page
+### publication place
+
+Authored path: `fullSite.build.PublicationPlace`.
+- Covered by [Build](../design/compositions/Build.md), line 180.
+- Covered by [Build](../design/compositions/Build.md), line 213.
+- Covered by [Build](../design/compositions/Build.md), line 350.
 
 ```view
-site-absolute reference in a completed page — inputs (); outputs (raw, sourcePath); bindings (source, rendering, page, owner) — answers any number of (raw, sourcePath)
+publication place — inputs (); outputs (place, destination, contained, resolved); bindings () — answers at most one (place, destination, contained, resolved)
   where
-    RenderTracking._all () has (rendering, stage: "completed", subject: page)
-    Referencing._finished (part: "layout", subject: rendering) has (source)
-    Referencing._references (source) has (raw)
-    targetHasKind (kind: "absolute", target: raw)
-    Filing._file (file: page) has (path: sourcePath)
-  where
-    Routing._claims () has (owner)
-    Deploying._forOwner (owner) has (kind: "pagination-page", sourcePath)
-    Referencing._finished (part: "deployment-layout", subject: owner) has (source)
-    Referencing._references (source) has (raw)
-    targetHasKind (kind: "absolute", target: raw)
+    Locating._named (name: "publication") has (place)
+    Locating._place (place) has (contained, real: destination, resolved)
 ```
 
-### site-absolute reference without a produced target
+### overlapping staging pair
+
+Authored path: `fullSite.build.OverlappingStagingPair`.
+- Covered by [Build](../design/compositions/Build.md), line 199.
+- Covered by [Build](../design/compositions/Build.md), line 354.
+- Covered by [Build](../design/compositions/Build.md), line 434.
 
 ```view
-site-absolute reference without a produced target — inputs (); outputs (raw, target, sourcePath); bindings () — answers any number of (raw, target, sourcePath)
+overlapping staging pair — inputs (); outputs (place, other, path, otherPath); bindings () — answers any number of (place, other, path, otherPath)
   where
-    view "site-absolute reference in a completed page" has (raw, sourcePath)
-    target is absoluteReferencePath (target: raw)
-    isTextValue (value: target)
-    no view "site-absolute reference (raw) names a routed address" with (raw)
-    no view "site-absolute reference (raw) names an emitted path" with (raw)
+    Locating._named (name: "settings") has (place)
+    Locating._named (name: "content") has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "settings") has (place)
+    Locating._named (name: "templates") has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "settings") has (place)
+    Locating._named (name: "public") has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "settings") has (place)
+    view "publication place" has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "content") has (place)
+    Locating._named (name: "templates") has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "content") has (place)
+    Locating._named (name: "public") has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "content") has (place)
+    view "publication place" has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "templates") has (place)
+    Locating._named (name: "public") has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "templates") has (place)
+    view "publication place" has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
+  where
+    Locating._named (name: "public") has (place)
+    view "publication place" has (place: other)
+    Locating._overlapping (other, place) has (overlapping: true)
+    Locating._place (place) has (path)
+    Locating._place (place: other) has (path: otherPath)
 ```
 
-### sitemap page
+### pagination configuration for (name)
+
+Authored path: `fullSite.deployment.PaginationEntryMeta`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 98.
 
 ```view
-sitemap page — inputs (); outputs (owner, address, url); bindings () — answers any number of (owner, address, url)
+pagination configuration for (name) — inputs (name); outputs (collection, templateName, title); bindings (file, entry) — answers at most one (collection, templateName, title)
   where
-    Routing._claims () has (address, owner) and not (address: "/404.html")
-    no Deploying._forOwner (owner) has (kind: "redirect")
-    view "absolute site URL of address (address)" with (address) has (url)
+    view "accepted configuration file" has (file)
+    Configuring._entries (path: ["deploy", "pagination"], subject: file) has (key: name, value: entry)
+    collection is paginationField (entry, key: "collection")
+    templateName is paginationField (entry, key: "template")
+    title is paginationField (entry, key: "title")
+```
+
+### pagination page for (subject)
+
+Authored path: `fullSite.deployment.DeploymentPageSubject`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 182.
+
+```view
+pagination page for (subject) — inputs (subject); outputs (page, name, address); bindings (series) — answers at most one (page, name, address)
+  where
+    Paginating._allSeries () has (name, series)
+    Paginating._pages (series) has (address, page)
+    subject is pageSubjectForPage (page)
+```
+
+### render outputs are complete
+
+Authored path: `fullSite.build.RenderOutputsComplete`.
+- Covered by [Build](../design/compositions/Build.md), line 367.
+
+```view
+render outputs are complete — inputs (); outputs (); bindings ()
+  where
+    no Manifesting._open ()
+    no view "a required render outcome is missing"
+```
+
+### source roots are ready with publication (publishing)
+
+Authored path: `fullSite.build.SourcesRootsReady`.
+- Covered by [Build](../design/compositions/Build.md), line 221.
+- Covered by [Build](../design/compositions/Build.md), line 348.
+
+```view
+source roots are ready with publication (publishing) — inputs (publishing); outputs (); bindings (settings, content, templates, publicPlace)
+  where
+    publishing is among [true]
+    view "publication place"
+    Locating._named (name: "settings") has (place: settings)
+    Locating._place (place: settings) has (contained: true, resolved: true)
+    Locating._named (name: "content") has (place: content)
+    Locating._place (place: content) has (contained: true, resolved: true)
+    Locating._named (name: "templates") has (place: templates)
+    Locating._place (place: templates) has (contained: true, resolved: true)
+    Locating._named (name: "public") has (place: publicPlace)
+    Locating._place (place: publicPlace) has (contained: true, resolved: true)
+    no view "overlapping staging pair"
+    Filing._named (name: "content")
+    Filing._named (name: "templates")
+    Filing._named (name: "public")
+  where
+    publishing is among [false]
+    Locating._named (name: "settings") has (place: settings)
+    Locating._place (place: settings) has (contained: true, resolved: true)
+    Locating._named (name: "content") has (place: content)
+    Locating._place (place: content) has (contained: true, resolved: true)
+    Locating._named (name: "templates") has (place: templates)
+    Locating._place (place: templates) has (contained: true, resolved: true)
+    Locating._named (name: "public") has (place: publicPlace)
+    Locating._place (place: publicPlace) has (contained: true, resolved: true)
+    no view "overlapping staging pair"
+    Filing._named (name: "content")
+    Filing._named (name: "templates")
+    Filing._named (name: "public")
+```
+
+### sources and indexes are complete with publication (publishing)
+
+Authored path: `fullSite.build.SourcesIndexComplete`.
+- Covered by [Build](../design/compositions/Build.md), line 224.
+- Covered by [Build](../design/compositions/Build.md), line 357.
+
+```view
+sources and indexes are complete with publication (publishing) — inputs (publishing); outputs (); bindings ()
+  where
+    view "source roots are ready with publication (publishing)" with (publishing)
+    no view "a required source outcome is missing"
+```
+
+### unrecorded missing canonical reference
+
+Authored path: `fullSite.assets.UnrecordedMissingAbsoluteReference`.
+- Covered by [Assets](../design/compositions/Assets.md), line 196.
+- Covered by [Build](../design/compositions/Build.md), line 402.
+
+```view
+unrecorded missing canonical reference — inputs (); outputs (missingPath); bindings () — answers any number of (missingPath)
+  where
+    view "missing canonical site references" has (missingPath)
+    no Diagnosing._for (source: missingPath) has (code: "MISSING_OUTPUT_REFERENCE", severity: "warning")
+```
+
+### publication gate is ready
+
+Authored path: `fullSite.build.PublicationGateReady`.
+- Covered by [Build](../design/compositions/Build.md), line 266.
+- Covered by [Build](../design/compositions/Build.md), line 390.
+
+```view
+publication gate is ready — inputs (); outputs (); bindings ()
+  where
+    Manifesting._phase () has (phase: "SEALED")
+    Diagnosing._clean () has (clean: true)
+    view "configuration is complete"
+    view "source roots are ready with publication (publishing)" with (publishing: true)
+    view "sources and indexes are complete with publication (publishing)" with (publishing: true)
+    view "render outputs are complete"
+    Installing._destination ()
+    no view "a required publication outcome is missing"
+    no Referencing._allUnanswered (part: "layout")
+    no view "unrecorded missing canonical reference"
+```
+
+### raster image references in (source)
+
+Authored path: `fullSite.assets.RasterBodyAssetReference`.
+- Covered by [Assets](../design/compositions/Assets.md), line 42.
+
+```view
+raster image references in (source) — inputs (source); outputs (producer, reference, raw, target, path, assetOwner); bindings (matches) — answers any number of (producer, reference, raw, target, path, assetOwner)
+  where
+    view "unrouted content assets in (source)" with (source) has (assetOwner, path, producer, raw, reference, role: "image", target)
+    matches is patternMatches (path, pattern: "**/*.{avif,gif,jpeg,jpg,png,webp}")
+    matches is among [true]
+```
+
+### render gate is ready
+
+Authored path: `fullSite.build.RenderGateReady`.
+- Covered by [Build](../design/compositions/Build.md), line 234.
+- Covered by [Build](../design/compositions/Build.md), line 386.
+
+```view
+render gate is ready — inputs (); outputs (); bindings ()
+  where
+    Manifesting._phase () has (phase: "OPEN")
+    view "render outputs are complete"
+```
+
+### rendering selection for (file)
+
+Authored path: `fullSite.rendering.PageRenderingSelection`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 16.
+
+```view
+rendering selection for (file) — inputs (file); outputs (profileName, templateName); bindings (path, data, valid) — answers at most one (profileName, templateName)
+  where
+    Filing._file (file) has (path)
+    Layering._resolved (subject: file) has (values: data)
+    valid is pageSelectionValid (data, path)
+    valid is among [true]
+    profileName is selectPageProfile (data, path)
+    templateName is selectPageTemplate (data)
+```
+
+### responsive body image awaiting an answer
+
+Authored path: `fullSite.assets.ResponsiveBodyImageEmbedding`.
+- Covered by [Assets](../design/compositions/Assets.md), line 91.
+- Covered by [Assets](../design/compositions/Assets.md), line 133.
+
+```view
+responsive body image awaiting an answer — inputs (); outputs (producer, reference, raw, target, path, assetOwner, original); bindings (source) — answers any number of (producer, reference, raw, target, path, assetOwner, original)
+  where
+    Referencing._allUnanswered (part: "body") has (reference, source)
+    view "raster image references in (source)" with (source) has (assetOwner, path, producer, raw, reference, target)
+    whether Transcoding._original (subject: target) has (original)
+```
+
+### route owner (owner) comes from a redirect
+
+Authored path: `fullSite.deployment.RedirectRouteOwner`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 148.
+
+```view
+route owner (owner) comes from a redirect — inputs (owner); outputs (from, to, targetKind); bindings (redirect) — answers at most one (from, to, targetKind)
+  where
+    Redirecting._all () has (from, redirect, targetKind, to)
+    owner is routeOwnerForRedirect (redirect)
+```
+
+### sitemap entry at (address)
+
+Authored path: `fullSite.deployment.SitemapPage`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 150.
+
+```view
+sitemap entry at (address) — inputs (address); outputs (url); bindings (owner) — answers at most one (url)
+  where
+    Routing._owner (address) has (owner)
+    no Routing._owner (address: "/404.html") has (owner)
+    no view "route owner (owner) comes from a redirect" with (owner)
+    view "absolute address for (address)" with (address) has (url)
 ```
 
 ### the Syncpress command represented by words (words)
 
-Authored path: `fullSite.commanding.SyncpressCommand`.
-- Covered by [Syncpress application composition](../design/application.md), line 211.
+Authored path: `fullSite.sessions.SyncpressCommand`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 148.
 
 ```view
-the Syncpress command represented by words (words) — inputs (words); outputs (name, operands); bindings () — answers at most one (name, operands)
+the Syncpress command represented by words (words) — inputs (words); outputs (name, operands, port); bindings (valid) — answers at most one (name, operands, port)
   where
-    syncpressCommandValid (words)
+    valid is syncpressCommandValid (words)
+    valid is among [true]
     name is syncpressCommandName (words)
     operands is syncpressCommandOperands (words)
-```
-
-### the Syncpress misuse report
-
-```view
-the Syncpress misuse report — inputs (); outputs (text); bindings () — answers exactly one (text)
-  where text is syncpressMisuse
-```
-
-### the Syncpress usage report
-
-```view
-the Syncpress usage report — inputs (); outputs (text); bindings () — answers exactly one (text)
-  where text is syncpressUsage
-```
-
-### the inspection owner of target (target)
-
-Authored path: `fullSite.inspection.InspectionOwner`.
-- Covered by [Syncpress application composition](../design/application.md), line 217.
-
-```view
-the inspection owner of target (target) — inputs (target); outputs (owner); bindings (root) — answers at most one (owner)
-  where Routing._owner (address: target) has (owner)
-  where
-    Filing._named (name: "content") has (root)
-    Filing._at (path: target, root) has (file: owner)
-```
-
-### the invalid rendering selection for path (path) and data (data)
-
-```view
-the invalid rendering selection for path (path) and data (data) — inputs (path, data); outputs (error, detail); bindings () — answers at most one (error, detail)
-  where
-    pageRenderingSelectionHasValidity (data, path, valid: false)
-    error is pageRenderingError (data, path)
-    detail is pageRenderingErrorDetail (data, path)
-```
-
-### the publication place
-
-Authored path: `fullSite.views.PublicationPlace`.
-- Covered by [Syncpress application composition](../design/application.md), line 223.
-
-```view
-the publication place — inputs (); outputs (place, destination); bindings () — answers at most one (place, destination)
-  where
-    Locating._named (name: "destination") has (place)
-    Locating._place (place) has (real: destination)
-  where
-    no Locating._named (name: "destination")
-    Locating._named (name: "output") has (place)
-    Locating._place (place) has (real: destination)
-```
-
-### the publication transaction prefix of destination (destination)
-
-Authored path: `fullSite.calculations.PublicationTransactionPrefix`.
-- Covered by [Syncpress application composition](../design/application.md), line 207.
-
-```view
-the publication transaction prefix of destination (destination) — inputs (destination); outputs (prefix); bindings () — answers at most one (prefix)
-  where
-    prefix is publicationTransactionPrefix (destination)
-    isTextValue (value: prefix)
+    port is syncpressCommandPort (words)
 ```
 
 ## Formers
@@ -1288,16 +1596,285 @@ the publication transaction prefix of destination (destination) — inputs (dest
 _Formers name result shapes evaluated when asked. The source former owns_
 _the authored explanation; this section records the generated shape._
 
-### the build diagnostics inspection
+### Atom context for (catalog) and (link)
+
+Authored path: `fullSite.deployment.FeedRenderContext`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 54.
 
 ```former
-Former "the build diagnostics inspection" — inputs (); bindings (diagnostic, severity, code, message, source, line, column, relatedSource, relatedLine, relatedColumn, note); promises exactly one record — forms:
+Former "Atom context for (catalog) and (link)" — inputs (catalog, link, title, subtitle); bindings (card, address, url, entryTitle, updated, summary); promises exactly one record — forms:
   a record of
+    entries: each Cataloging._entries (catalog) has (card)
+      where address is cardAddress (card)
+      where view "absolute address for (address)" with (address) has (url)
+      where entryTitle is cardTitle (card)
+      where updated is feedEntryUpdated (card)
+      where summary is cardSummary (card)
+      form a record of
+        summary
+        title: entryTitle
+        updated
+        url
+    link
+    subtitle
+    title
+    updated: the updated of the first Cataloging._entries (catalog) has (card)
+      where updated is feedEntryUpdated (card)
+      arranged by updated, descending
+```
+
+### body Liquid context for (file)
+
+Authored path: `fullSite.rendering.PageBodyRenderContext`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 29.
+
+```former
+Former "body Liquid context for (file)" — inputs (file); bindings (site, collections, path, data, url, canonicalUrl, owner); promises exactly one record — forms:
+  a record of
+    where view "accepted site settings" has (site)
+    where Cataloging._record () has (catalogs: collections)
+    where Filing._file (file) has (path)
+    where Layering._resolved (subject: file) has (values: data)
+    where owner is routeOwnerForFile (file)
+    where Routing._address (owner) has (address: url)
+    where whether view "absolute address for (address)" with (address: url) has (url: canonicalUrl)
+    collections
+    page: a record of
+      canonicalUrl
+      data
+      source: a record of
+        path
+      url
+    site
+```
+
+### body context for catalog (catalog) slice (items)
+
+Authored path: `fullSite.deployment.PaginationItems`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 119.
+
+```former
+Former "body context for catalog (catalog) slice (items)" — inputs (catalog, items); bindings (item, card, url, title); promises exactly one record — forms:
+  a record of
+    items: each Cataloging._entries (catalog) has (card, item)
+      where item is among items
+      where url is cardAddress (card)
+      where title is cardTitle (card)
+      form a record of
+        title
+        url
+```
+
+### complete layer list for (file)
+
+Authored path: `fullSite.sources.DocumentLayerSpecs`.
+- Covered by [Sources](../design/compositions/Sources.md), line 51.
+
+```former
+Former "complete layer list for (file)" — inputs (file); bindings (rank, values); promises exactly one record — forms:
+  each view "layer row for document file (file)" with (file) has (rank, values)
+    form a record of
+      rank
+      values
+```
+
+### layout Liquid context for (file)
+
+Authored path: `fullSite.rendering.PageLayoutRenderContext`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 63.
+
+```former
+Former "layout Liquid context for (file)" — inputs (file); bindings (site, collections, path, data, url, canonicalUrl, owner, subject, content); promises exactly one record — forms:
+  a record of
+    where view "accepted site settings" has (site)
+    where Cataloging._record () has (catalogs: collections)
+    where Filing._file (file) has (path)
+    where Layering._resolved (subject: file) has (values: data)
+    where owner is routeOwnerForFile (file)
+    where Routing._address (owner) has (address: url)
+    where whether view "absolute address for (address)" with (address: url) has (url: canonicalUrl)
+    where subject is pageSubjectForFile (file)
+    where Referencing._finished (part: "body", subject) has (text: content)
+    collections
+    page: a record of
+      canonicalUrl
+      content
+      data
+      source: a record of
+        path
+      url
+    site
+```
+
+### layout context for pagination page (page)
+
+Authored path: `fullSite.deployment.PaginationRenderContext`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 126.
+
+```former
+Former "layout context for pagination page (page)" — inputs (page, items, content); bindings (name, collection, title, catalog, site, collections, address, canonicalUrl, number, total, previous, next, path, item, card); promises exactly one record — forms:
+  a record of
+    where Paginating._page (page) has (address, name, number, total)
+    where whether Paginating._page (page) has (previous)
+    where whether Paginating._page (page) has (next)
+    where view "pagination configuration for (name)" with (name) has (collection, title)
+    where Cataloging._named (name: collection) has (catalog)
+    where view "accepted site settings" has (site)
+    where Cataloging._record () has (catalogs: collections)
+    where whether view "absolute address for (address)" with (address) has (url: canonicalUrl)
+    where path is paginationSourcePath (name, number)
+    collections
+    page: a record of
+      canonicalUrl
+      content
+      data: a record of
+        description: ""
+        section: "Collection page"
+        title
+      source: a record of
+        path
+      url: address
+    pagination: a record of
+      collection
+      current: number
+      items: the distinct card of each Cataloging._entries (catalog) has (card, item)
+        where item is among items
+      next
+      pages: total
+      previous
+    site
+```
+
+### ordered item identities of catalog (catalog)
+
+Authored path: `fullSite.deployment.CatalogItemIds`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 106.
+
+```former
+Former "ordered item identities of catalog (catalog)" — inputs (catalog); bindings (item); promises exactly one record — forms:
+  the distinct item of each Cataloging._entries (catalog) has (item)
+```
+
+### publication card for (file)
+
+Authored path: `fullSite.sources.PublicationCard`.
+- Covered by [Sources](../design/compositions/Sources.md), line 124.
+- Covered by [Sources](../design/compositions/Sources.md), line 131.
+
+```former
+Former "publication card for (file)" — inputs (file); bindings (path, address, data, excerpt, owner); promises exactly one record — forms:
+  a record of
+    where Filing._file (file) has (path)
+    where Layering._resolved (subject: file) has (values: data)
+    where owner is routeOwnerForFile (file)
+    where Routing._address (owner) has (address)
+    where whether Converting._for (part: "excerpt", subject: file) has (output: excerpt)
+    data
+    excerpt
+    source: a record of
+      path
+    url: address
+```
+
+### sealed installation tree
+
+Authored path: `fullSite.build.InstallableTree`.
+- Covered by [Build](../design/compositions/Build.md), line 267.
+- Covered by [Build](../design/compositions/Build.md), line 294.
+
+```former
+Former "sealed installation tree" — inputs (); bindings (path, content); promises exactly one record — forms:
+  each Manifesting._entries () has (content, path)
+    form a record of
+      content
+      path
+```
+
+### site build summary
+
+Authored path: `fullSite.build.SiteBuildSummary`.
+- Covered by [Build](../design/compositions/Build.md), line 62.
+- Covered by [Build](../design/compositions/Build.md), line 293.
+- Covered by [Build](../design/compositions/Build.md), line 444.
+
+```former
+Former "site build summary" — inputs (); bindings (file, site, paths, deploy, markdown, extensions, raw, headingIds, separator, widths, formats, rank, entry, match, values, name, selector, direction, sort, condition, destination, text, severity, code, message, source, line, column, owner, inputFile); promises exactly one record — forms:
+  a record of
+    where whether Installing._destination () has (destination)
+    where whether view "accepted configuration file" has (file)
+    where Diagnosing._rendered () has (text)
+    destination
+    diagnosis: a record of
+      text
+    diagnostics: each Diagnosing._all () has (code, column, line, message, severity, source)
+      form a record of
+        code
+        column
+        line
+        message
+        severity
+        source
+    files: the count of Filing._files () has (file: inputFile)
+    pages: the count of Routing._claims () has (owner)
+    policy: a record of
+      where whether Configuring._value (path: ["site"], subject: file) has (value: site)
+      where whether Configuring._value (path: ["paths"], subject: file) has (value: paths)
+      where whether Configuring._value (path: ["deploy"], subject: file) has (value: deploy)
+      where whether Configuring._value (path: ["markdown"], subject: file) has (value: markdown)
+      where separator is excerptSeparator (markdown)
+      where whether Converting._profile (name: "markdown") has (extensions, headingIds, raw)
+      where whether Transcoding._policy () has (formats, widths)
+      collections: each Cataloging._catalogs () has (condition, direction, name, selector, sort)
+        form a record of
+          condition
+          direction
+          match: selector
+          name
+          sort
+      defaults: each Configuring._items (path: ["defaults"], subject: file) has (index: rank, value: entry)
+        where match is defaultRuleMatch (entry)
+        where values is defaultRuleValues (entry)
+        form a record of
+          index: rank
+          match
+          values
+      deploy
+      images: a record of
+        formats
+        widths
+      markdown: a record of
+        excerptSeparator: separator
+        extensions
+        headingIds
+        raw
+      paths
+      site
+```
+
+### site inspection for (owner)
+
+Authored path: `fullSite.build.SiteInspection`.
+- Covered by [Build](../design/compositions/Build.md), line 306.
+- Covered by [Build](../design/compositions/Build.md), line 452.
+
+```former
+Former "site inspection for (owner)" — inputs (owner); bindings (route, file, root, input, path, digest, name, template, used, layer, rank, values, leaf, number, state, subject, body, layout, conversion, profile, catalog, index, claim, medium, address, claimant, ownerLabel, diagnostic, severity, code, message, source, line, column, relatedSource, relatedLine, relatedColumn, note); promises exactly one record — forms:
+  a record of
+    claims: each Routing._claims () has (address, owner: claimant)
+      where view "display label for (owner)" with (owner: claimant) has (label: ownerLabel)
+      form a record of
+        address
+        owner: ownerLabel
+    dependencies: a record of
+      inputs: each view "input to (owner)" with (owner) has (input)
+        form a record of
+          input
+      reason: null
+      state: "observed"
     diagnostics: each Diagnosing._all () has (code, column, diagnostic, line, message, severity, source)
       form a record of
         code
         column
-        diagnostic
         line
         message
         related: each Diagnosing._related (diagnostic) has (column: relatedColumn, line: relatedLine, note, source: relatedSource)
@@ -1308,344 +1885,100 @@ Former "the build diagnostics inspection" — inputs (); bindings (diagnostic, s
             source: relatedSource
         severity
         source
-```
-
-### the catalog inspection of owner (owner)
-
-```former
-Former "the catalog inspection of owner (owner)" — inputs (owner); bindings (catalog, name, index); promises exactly one record — forms:
-  a record of
-    memberships: each Cataloging._membership (item: owner) has (catalog, name)
-      where Cataloging._position (catalog, item: owner) has (index)
-      form a record of
-        collection: catalog
-        index
-        name
-```
-
-### the claim inspection of owner (owner)
-
-```former
-Former "the claim inspection of owner (owner)" — inputs (owner); bindings (address); promises exactly one record — forms:
-  a record of
-    claims: each Routing._claims () has (address, owner)
-      form a record of
-        address
-        owner
-```
-
-### the completed body render facts of rendering (rendering)
-
-```former
-Former "the completed body render facts of rendering (rendering)" — inputs (rendering); bindings (content); promises exactly one record — forms:
-  a record of
-    where Referencing._finished (part: "body", subject: rendering) has (text: content)
-    content
-```
-
-### the dependency inspection of owner (owner)
-
-```former
-Former "the dependency inspection of owner (owner)" — inputs (owner); bindings (state, reason, input); promises exactly one record — forms:
-  a record of
-    dependencies: a record of
-      where DependencyTracking._state (subject: owner) has (state)
-      where whether DependencyTracking._reason (subject: owner) has (reason)
-      inputs: each DependencyTracking._uses (subject: owner) has (input)
-        form a record of
-          input
-      reason
-      state
-```
-
-### the deployment entries of catalog (catalog)
-
-```former
-Former "the deployment entries of catalog (catalog)" — inputs (catalog); bindings (item, card); promises exactly one record — forms:
-  each Cataloging._entries (catalog) has (card, item)
-    form a record of
-      card
-      item
-```
-
-### the diagnosed text
-
-```former
-Former "the diagnosed text" — inputs (); bindings (text); promises exactly one record — forms:
-  a record of
-    where Diagnosing._rendered () has (text)
-    text
-```
-
-### the layer inspection of owner (owner)
-
-```former
-Former "the layer inspection of owner (owner)" — inputs (owner); bindings (layer, rank, values, path, originRank, originLayer); promises exactly one record — forms:
-  a record of
-    layers: each Layering._layers (subject: owner) has (layer, rank, values)
+    layers: each Filing._files () has (file, path, root)
+      where Filing._root (root) has (name: "content")
+      where owner is routeOwnerForFile (file)
+      where Layering._layers (subject: file) has (layer, rank, values)
       form a record of
         layer
         rank
         values
-    origins: each Layering._leafOrigins (subject: owner) has (layer: originLayer, path, rank: originRank)
+    memberships: each Filing._files () has (file, path, root)
+      where Filing._root (root) has (name: "content")
+      where owner is routeOwnerForFile (file)
+      where Cataloging._membership (item: file) has (catalog, name)
+      where Cataloging._position (catalog, item: file) has (index)
       form a record of
-        layer: originLayer
-        path
-        rank: originRank
-```
-
-### the originated page render facts of rendering (rendering)
-
-```former
-Former "the originated page render facts of rendering (rendering)" — inputs (rendering); bindings (page, address, canonicalUrl); promises exactly one record — forms:
-  a record of
-    where RenderTracking._active (rendering) has (subject: page)
-    where Routing._address (owner: page) has (address)
-    where view "absolute site URL of address (address)" with (address) has (url: canonicalUrl)
-    canonicalUrl
-```
-
-### the page render facts of rendering (rendering)
-
-```former
-Former "the page render facts of rendering (rendering)" — inputs (rendering); bindings (page, data, address, path); promises exactly one record — forms:
-  a record of
-    where RenderTracking._active (rendering) has (subject: page)
-    where Layering._resolved (subject: page) has (values: data)
-    where Routing._address (owner: page) has (address)
-    where Filing._file (file: page) has (path)
-    data
-    source: a record of
-      path
-    url: address
-```
-
-### the site render facts
-
-```former
-Former "the site render facts" — inputs (); bindings (site, collections); promises exactly one record — forms:
-  a record of
-    where Governing._site () has (site)
-    where Cataloging._record () has (catalogs: collections)
-    collections
-    site
-```
-
-### the originated completed render context of rendering (rendering)
-
-Authored path: `fullSite.views.CompletedOriginatedPageRenderContext`.
-- Covered by [Syncpress application composition](../design/application.md), line 226.
-
-```former
-Former "the originated completed render context of rendering (rendering)" — inputs (rendering); bindings (); promises exactly one record — forms:
-  a record of
-    page: a record of
-      … former "the page render facts of rendering (rendering)" with (rendering)
-      … former "the originated page render facts of rendering (rendering)" with (rendering)
-      … former "the completed body render facts of rendering (rendering)" with (rendering)
-    … former "the site render facts"
-```
-
-### the originated render context of rendering (rendering)
-
-Authored path: `fullSite.views.OriginatedPageRenderContext`.
-- Covered by [Syncpress application composition](../design/application.md), line 228.
-
-```former
-Former "the originated render context of rendering (rendering)" — inputs (rendering); bindings (); promises exactly one record — forms:
-  a record of
-    page: a record of
-      … former "the page render facts of rendering (rendering)" with (rendering)
-      … former "the originated page render facts of rendering (rendering)" with (rendering)
-    … former "the site render facts"
-```
-
-### the output inspection of owner (owner)
-
-```former
-Former "the output inspection of owner (owner)" — inputs (owner); bindings (path, digest, medium); promises exactly one record — forms:
-  a record of
-    outputs: each Emitting._byProducer (producer: owner) has (digest, medium, path)
+        collection: catalog
+        index
+        name
+    origins: each Filing._files () has (file, path, root)
+      where Filing._root (root) has (name: "content")
+      where owner is routeOwnerForFile (file)
+      where Layering._leafOrigins (subject: file) has (layer, path: leaf, rank)
       form a record of
+        layer
+        path: leaf
+        rank
+    outputs: each Manifesting._byProducer (producer: owner) has (claim, digest, medium, path)
+      form a record of
+        claim
         digest
         medium
         path
-```
-
-### the publication card of page (page)
-
-Authored path: `fullSite.views.PublicationCard`.
-- Covered by [Syncpress application composition](../design/application.md), line 229.
-
-```former
-Former "the publication card of page (page)" — inputs (page); bindings (data, address, excerpt, root, path); promises exactly one record — forms:
-  a record of
-    where Layering._resolved (subject: page) has (values: data)
-    where Routing._address (owner: page) has (address)
-    where whether Converting._excerpt (part: "excerpt", subject: page) has (excerpt)
-    where Filing._named (name: "content") has (root)
-    where Filing._file (file: page) has (path, root)
-    data
-    excerpt
-    source: a record of
-      path
-    url: address
-```
-
-### the rendering inspection of owner (owner)
-
-```former
-Former "the rendering inspection of owner (owner)" — inputs (owner); bindings (rendering, path, profile, template, stage, bodySource, layoutSource, historicalRendering, historicalPath, historicalProfile, historicalTemplate, historicalStage); promises exactly one record — forms:
-  a record of
     rendering: a record of
-      where whether RenderTracking._latest (subject: owner) has (path, profile, rendering, stage, template)
-      attempt: rendering
-      body: a record of
-        where whether Referencing._finished (part: "body", subject: rendering) has (source: bodySource)
-        source: bodySource
-      layout: a record of
-        where whether Referencing._finished (part: "layout", subject: rendering) has (source: layoutSource)
-        source: layoutSource
-      path
-      profile
-      stage
-      template
-    renderings: each RenderTracking._all () has (path: historicalPath, profile: historicalProfile, rendering: historicalRendering, stage: historicalStage, subject: owner, template: historicalTemplate)
+      where whether Manifesting._latestAttempt (producer: owner) has (attempt: number, state)
+      attempt: number
+      body: the body of the first Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
+        where subject is pageSubjectForFile (file)
+        where Referencing._finished (part: "body", subject) has (text: body)
+      layout: the layout of the first Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
+        where subject is pageSubjectForFile (file)
+        where Referencing._finished (part: "layout", subject) has (text: layout)
+      state
+    renderings: each Filing._files () has (file, path, root)
+      where Filing._root (root) has (name: "content")
+      where owner is routeOwnerForFile (file)
+      where Converting._for (part: "body", subject: file) has (conversion, digest, profile)
       form a record of
-        attempt: historicalRendering
-        path: historicalPath
-        profile: historicalProfile
-        stage: historicalStage
-        template: historicalTemplate
-```
-
-### the route inspection of owner (owner)
-
-```former
-Former "the route inspection of owner (owner)" — inputs (owner); bindings (route); promises exactly one record — forms:
-  a record of
+        conversion
+        digest
+        profile
     route: a record of
       where whether Routing._address (owner) has (address: route)
       address: route
-```
-
-### the site build summary
-
-Authored path: `fullSite.views.SiteBuildSummary`.
-- Covered by [Syncpress application composition](../design/application.md), line 230.
-
-```former
-Former "the site build summary" — inputs (); bindings (owner, file, policy, destination, severity, code, message, source, line, column); promises exactly one record — forms:
-  a record of
-    where whether Governing._policy () has (policy)
-    where whether view "the publication place" has (destination)
-    destination
-    diagnosis: former "the diagnosed text"
-    diagnostics: each Diagnosing._all () has (code, column, line, message, severity, source)
-      form a record of
-        code
-        column
-        line
-        message
-        severity
-        source
-    files: the count of Filing._files () has (file)
-    pages: the count of Routing._claims () has (owner)
-    policy
-```
-
-### the source inspection of owner (owner)
-
-```former
-Former "the source inspection of owner (owner)" — inputs (owner); bindings (path, digest); promises exactly one record — forms:
-  a record of
     source: a record of
-      where whether Filing._file (file: owner) has (digest, path)
-      digest
-      path
-```
-
-### the template inspection of owner (owner)
-
-```former
-Former "the template inspection of owner (owner)" — inputs (owner); bindings (name, template, digest, used); promises exactly one record — forms:
-  a record of
+      digest: the digest of the first Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
+        where Filing._file (file) has (digest)
+      path: the path of the first Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
     template: a record of
-      where whether RenderTracking._latest (subject: owner) has (template: name)
-      where whether Templating._template (name) has (digest, template)
-      digest
-      name
-      tree: each Templating._tree (owner: template) has (used)
-        form a record of
-          used
+      digest: the digest of the first Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
+        where view "rendering selection for (file)" with (file) has (templateName: name)
+        where Templating._template (name) has (digest)
+      name: the name of the first Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
+        where view "rendering selection for (file)" with (file) has (templateName: name)
+      tree: the distinct used of each Filing._files () has (file, path, root)
+        where Filing._root (root) has (name: "content")
+        where owner is routeOwnerForFile (file)
+        where view "rendering selection for (file)" with (file) has (templateName: name)
+        where Templating._template (name) has (template)
+        where Templating._tree (template) has (used)
 ```
 
-### the site inspection of owner (owner)
+### sitemap context in route order
 
-Authored path: `fullSite.inspection.SiteInspection`.
-- Covered by [Syncpress application composition](../design/application.md), line 225.
+Authored path: `fullSite.deployment.SitemapUrls`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 153.
 
 ```former
-Former "the site inspection of owner (owner)" — inputs (owner); bindings (); promises exactly one record — forms:
+Former "sitemap context in route order" — inputs (); bindings (address, url); promises exactly one record — forms:
   a record of
-    … former "the route inspection of owner (owner)" with (owner)
-    … former "the source inspection of owner (owner)" with (owner)
-    … former "the template inspection of owner (owner)" with (owner)
-    … former "the layer inspection of owner (owner)" with (owner)
-    … former "the rendering inspection of owner (owner)" with (owner)
-    … former "the catalog inspection of owner (owner)" with (owner)
-    … former "the dependency inspection of owner (owner)" with (owner)
-    … former "the output inspection of owner (owner)" with (owner)
-    … former "the claim inspection of owner (owner)" with (owner)
-    … former "the build diagnostics inspection"
-```
-
-### the sitemap urls
-
-```former
-Former "the sitemap urls" — inputs (); bindings (owner, address, url); promises exactly one record — forms:
-  each view "sitemap page" has (address, owner, url)
-    form a record of
-      url
-```
-
-### the unoriginated page render facts of rendering (rendering)
-
-```former
-Former "the unoriginated page render facts of rendering (rendering)" — inputs (rendering); bindings (page, address); promises exactly one record — forms:
-  a record of
-    where RenderTracking._active (rendering) has (subject: page)
-    where Routing._address (owner: page) has (address)
-    where no view "absolute site URL of address (address)" with (address)
-```
-
-### the unoriginated completed render context of rendering (rendering)
-
-Authored path: `fullSite.views.CompletedUnoriginatedPageRenderContext`.
-- Covered by [Syncpress application composition](../design/application.md), line 227.
-
-```former
-Former "the unoriginated completed render context of rendering (rendering)" — inputs (rendering); bindings (); promises exactly one record — forms:
-  a record of
-    page: a record of
-      … former "the page render facts of rendering (rendering)" with (rendering)
-      … former "the unoriginated page render facts of rendering (rendering)" with (rendering)
-      … former "the completed body render facts of rendering (rendering)" with (rendering)
-    … former "the site render facts"
-```
-
-### the unoriginated render context of rendering (rendering)
-
-Authored path: `fullSite.views.UnoriginatedPageRenderContext`.
-- Covered by [Syncpress application composition](../design/application.md), line 231.
-
-```former
-Former "the unoriginated render context of rendering (rendering)" — inputs (rendering); bindings (); promises exactly one record — forms:
-  a record of
-    page: a record of
-      … former "the page render facts of rendering (rendering)" with (rendering)
-      … former "the unoriginated page render facts of rendering (rendering)" with (rendering)
-    … former "the site render facts"
+    urls: each Routing._claims () has (address)
+      where view "sitemap entry at (address)" with (address) has (url)
+      form a record of
+        url
 ```
 
 ## Reactions
@@ -1670,3341 +2003,3531 @@ then
   RequestBoundary.respond (error: message, requestId)
 ```
 
-### fullSite.collections.CatalogIndexFailuresDiagnose
+### fullSite.assets.AnswerCopiedBodyAssets
 
-Authored path: `fullSite.collections.CatalogIndexFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 12.
-
-```reaction
-when refused Cataloging.index (item: page, path, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "collect", transitioned: true)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "collection-indexing", severity: "error", source: path)
-```
-
-### fullSite.collections.CollectPhaseIndexesPages
-
-Authored path: `fullSite.collections.CollectPhaseIndexesPages`.
-- Covered by [Syncpress application composition](../design/application.md), line 13.
+Authored path: `fullSite.assets.AnswerCopiedBodyAssets`.
+- Covered by [Assets](../design/compositions/Assets.md), line 69.
 
 ```reaction
-when Phasing.completePhase (name: "site-build", phase: "collect", transitioned: true)
+when Manifesting.intend (claim, path, producer, status: "staged")
 where
-  Routing._claims () has (owner: page)
-  Filing._named (name: "content") has (root: content)
-  Filing._file (file: page) has (path, root: content)
-  Cataloging._catalogs () has (catalog)
+  Referencing._allUnanswered (part: "body") has (reference, source)
+  view "copyable references in (source)" with (source) has (assetOwner, path, producer, raw, reference)
+  claim is artifactClaimForOwner (owner: assetOwner)
+  projected is outputPathAddress (path)
+  address is retargetReference (original: raw, replacement: projected)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
 then
-  Cataloging.index (card: former "the publication card of page (page)" with (page), catalog, item: page, path, tiebreak: path)
+  Referencing.resolve (form: "address", reference, value: address)
 ```
 
-### fullSite.commanding.AnnounceMisuse
+### fullSite.assets.AnswerDeclaredEmbeddings
 
-Authored path: `fullSite.commanding.AnnounceMisuse`.
-- Covered by [Syncpress application composition](../design/application.md), line 14.
-- Covered by [Syncpress application composition](../design/application.md), line 237.
+Authored path: `fullSite.assets.AnswerDeclaredEmbeddings`.
+- Covered by [Assets](../design/compositions/Assets.md), line 124.
+
+```reaction
+when Embedding.declare (subject: reference, completed: true, embedding, status: "declared")
+where
+  Embedding._markup (embedding) has (markup)
+then
+  Referencing.resolve (form: "markup", reference, value: markup)
+```
+
+### fullSite.assets.AnswerProvidedEmbeddings
+
+Authored path: `fullSite.assets.AnswerProvidedEmbeddings`.
+- Covered by [Assets](../design/compositions/Assets.md), line 126.
+
+```reaction
+when Embedding.provideCandidate (embedding, completed: true, status: "provided")
+where
+  Embedding._embedding (embedding) has (subject: reference)
+  Embedding._markup (embedding) has (markup)
+then
+  Referencing.resolve (form: "markup", reference, value: markup)
+```
+
+### fullSite.assets.DeclareRasterEmbeddings
+
+Authored path: `fullSite.assets.DeclareRasterEmbeddings`.
+- Covered by [Assets](../design/compositions/Assets.md), line 106.
+
+```reaction
+when Manifesting.intend (claim, path, producer, status: "staged")
+where
+  view "responsive body image awaiting an answer" has (assetOwner, original, path, producer, raw, reference, target)
+  claim is artifactClaimForOwner (owner: assetOwner)
+  Manifesting._openFor (producer)
+  Transcoding._original (subject: target) has (format: originalFormat, height, original, width)
+  Referencing._reference (reference) has (attributes, label: alternative)
+  fallback is outputPathAddress (path)
+  address is retargetReference (original: raw, replacement: fallback)
+  earlier, Transcoding.generateRenditions (original, derived: expects, status: "generated")
+then
+  Embedding.declare (alternative, attributes, expects, height, original: address, originalFormat, subject: reference, width)
+```
+
+### fullSite.assets.DiagnoseEmbeddingDeclarationFailures
+
+Authored path: `fullSite.assets.DiagnoseEmbeddingDeclarationFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 143.
+
+```reaction
+when Embedding.declare (subject: reference, code, detail, status: "invalid")
+where
+  view "responsive body image awaiting an answer" has (producer, reference)
+  view "authored routed page" has (owner: producer, path)
+then
+  Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseEmbeddingDeclarationFailures#2
+
+Authored path: `fullSite.assets.DiagnoseEmbeddingDeclarationFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 143.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path), asked by fullSite.assets.DiagnoseEmbeddingDeclarationFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseEmbeddingOfferFailures
+
+Authored path: `fullSite.assets.DiagnoseEmbeddingOfferFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 145.
+
+```reaction
+when Embedding.provideCandidate (embedding, code, detail, status: "invalid")
+where
+  Embedding._embedding (embedding) has (subject: reference)
+  view "responsive body image awaiting an answer" has (producer, reference)
+  view "authored routed page" has (owner: producer, path)
+then
+  Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseEmbeddingOfferFailures#2
+
+Authored path: `fullSite.assets.DiagnoseEmbeddingOfferFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 145.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path), asked by fullSite.assets.DiagnoseEmbeddingOfferFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:asset
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Referencing.scan (part: "body", subject, source)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "unrouted content assets in (source)" with (source) has (path: assetPath, raw)
+  route is outputPathAddress (path: assetPath)
+  address is retargetReference (original: raw, replacement: route)
+  address is among [""]
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The asset reference cannot be rewritten safely.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:asset#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The asset reference cannot be rewritten safely.", scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyReferences:asset
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:invalid
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Referencing.scan (part: "body", subject, source)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "relative body references in (source)" with (source) has (status: "invalid")
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The local reference is not a valid address.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:invalid#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The local reference is not a valid address.", scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyReferences:invalid
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:missing
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Referencing.scan (part: "body", subject, source)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "relative body references in (source)" with (source) has (raw, status: "missing")
+  address is prospectiveLocalReferenceAddress (sourcePath: path, target: raw)
+  address is among [""]
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The missing local reference cannot be projected.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:missing#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The missing local reference cannot be projected.", scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyReferences:missing
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:outside
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Referencing.scan (part: "body", subject, source)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "relative body references in (source)" with (source) has (status: "outside")
+then
+  Diagnosing.report (code: "OUTSIDE_LOCAL_REFERENCE", message: "A local reference escapes the content root.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:outside#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Diagnosing.report (code: "OUTSIDE_LOCAL_REFERENCE", message: "A local reference escapes the content root.", scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyReferences:outside
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:routed
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Referencing.scan (part: "body", subject, source)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "resolved local body references in (source)" with (source) has (assetOwner, raw)
+  Routing._address (owner: assetOwner) has (address: route)
+  address is retargetReference (original: raw, replacement: route)
+  address is among [""]
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The routed reference cannot be rewritten safely.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:routed#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The routed reference cannot be rewritten safely.", scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyReferences:routed
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:unpublished
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Referencing.scan (part: "body", subject, source)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "resolved local body references in (source)" with (source) has (assetOwner, raw, target)
+  no Routing._address (owner: assetOwner)
+  DocumentParsing._document (subject: target)
+  address is prospectiveLocalReferenceAddress (sourcePath: path, target: raw)
+  address is among [""]
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The unpublished document reference cannot be projected.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyReferences:unpublished#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 22.
+- Covered by [Assets](../design/compositions/Assets.md), line 72.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The unpublished document reference cannot be projected.", scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyReferences:unpublished
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyResolutions
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyResolutions`.
+- Covered by [Assets](../design/compositions/Assets.md), line 77.
+
+```reaction
+when Referencing.resolve (code, detail, part: "body", status: "invalid", subject)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+then
+  Diagnosing.report (code, message: detail, scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseInvalidBodyResolutions#2
+
+Authored path: `fullSite.assets.DiagnoseInvalidBodyResolutions`.
+- Covered by [Assets](../design/compositions/Assets.md), line 77.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "references", severity: "error", source: path), asked by fullSite.assets.DiagnoseInvalidBodyResolutions
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:authored-invalid-absolute
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Referencing.scan (part: "layout", subject, source)
+where
+  Referencing._references (source) has (raw)
+  kind is targetKind (target: raw)
+  kind is among ["absolute"]
+  view "deployed address for (target)" with (target: raw) has (url: "")
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The layout reference is not a canonical site URL.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:authored-invalid-absolute#2
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The layout reference is not a canonical site URL.", scope: "references", severity: "error", source: path, diagnostic), asked by fullSite.assets.DiagnoseLayoutReferenceErrors:authored-invalid-absolute
+where
+  Diagnosing._all () has (diagnostic, source: path)
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:authored-relative
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Referencing.scan (part: "layout", subject, source)
+where
+  Referencing._references (source) has (raw)
+  kind is targetKind (target: raw)
+  kind is among ["relative"]
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+then
+  Diagnosing.report (code: "RELATIVE_LAYOUT_REFERENCE", message: "Layout references must not be relative.", scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:authored-relative#2
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Diagnosing.report (code: "RELATIVE_LAYOUT_REFERENCE", message: "Layout references must not be relative.", scope: "references", severity: "error", source: path, diagnostic), asked by fullSite.assets.DiagnoseLayoutReferenceErrors:authored-relative
+where
+  Diagnosing._all () has (diagnostic, source: path)
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:pagination-invalid-absolute
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Referencing.scan (part: "layout", subject, source)
+where
+  Referencing._references (source) has (raw)
+  kind is targetKind (target: raw)
+  kind is among ["absolute"]
+  view "deployed address for (target)" with (target: raw) has (url: "")
+  Paginating._allSeries () has (series)
+  Paginating._pages (series) has (page)
+  subject is pageSubjectForPage (page)
+then
+  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The layout reference is not a canonical site URL.", scope: "references", severity: "error", source: "site.yaml")
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:pagination-invalid-absolute#2
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The layout reference is not a canonical site URL.", scope: "references", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.assets.DiagnoseLayoutReferenceErrors:pagination-invalid-absolute
+where
+  Diagnosing._all () has (diagnostic, source: path)
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:pagination-relative
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Referencing.scan (part: "layout", subject, source)
+where
+  Referencing._references (source) has (raw)
+  kind is targetKind (target: raw)
+  kind is among ["relative"]
+  Paginating._allSeries () has (series)
+  Paginating._pages (series) has (page)
+  subject is pageSubjectForPage (page)
+then
+  Diagnosing.report (code: "RELATIVE_LAYOUT_REFERENCE", message: "Layout references must not be relative.", scope: "references", severity: "error", source: "site.yaml")
+```
+
+### fullSite.assets.DiagnoseLayoutReferenceErrors:pagination-relative#2
+
+Authored path: `fullSite.assets.DiagnoseLayoutReferenceErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 164.
+
+```reaction
+when Diagnosing.report (code: "RELATIVE_LAYOUT_REFERENCE", message: "Layout references must not be relative.", scope: "references", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.assets.DiagnoseLayoutReferenceErrors:pagination-relative
+where
+  Diagnosing._all () has (diagnostic, source: path)
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseLayoutResolutionErrors:authored
+
+Authored path: `fullSite.assets.DiagnoseLayoutResolutionErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 170.
+
+```reaction
+when Referencing.resolve (code, detail, part: "layout", status: "invalid", subject)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+then
+  Diagnosing.report (code, message: detail, scope: "references", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseLayoutResolutionErrors:authored#2
+
+Authored path: `fullSite.assets.DiagnoseLayoutResolutionErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 170.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "references", severity: "error", source: path, diagnostic), asked by fullSite.assets.DiagnoseLayoutResolutionErrors:authored
+where
+  Diagnosing._all () has (diagnostic, source: path)
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseLayoutResolutionErrors:pagination
+
+Authored path: `fullSite.assets.DiagnoseLayoutResolutionErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 170.
+
+```reaction
+when Referencing.resolve (code, detail, part: "layout", status: "invalid", subject)
+where
+  Paginating._allSeries () has (series)
+  Paginating._pages (series) has (page)
+  subject is pageSubjectForPage (page)
+then
+  Diagnosing.report (code, message: detail, scope: "references", severity: "error", source: "site.yaml")
+```
+
+### fullSite.assets.DiagnoseLayoutResolutionErrors:pagination#2
+
+Authored path: `fullSite.assets.DiagnoseLayoutResolutionErrors`.
+- Covered by [Assets](../design/compositions/Assets.md), line 170.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "references", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.assets.DiagnoseLayoutResolutionErrors:pagination
+where
+  Diagnosing._all () has (diagnostic, source: path)
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseMissingAbsoluteReferences
+
+Authored path: `fullSite.assets.DiagnoseMissingAbsoluteReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 193.
+
+```reaction
+when Manifesting.seal ()
+where
+  view "unrecorded missing canonical reference" has (missingPath)
+then
+  Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath)
+```
+
+### fullSite.assets.DiagnoseRasterIngestFailures
+
+Authored path: `fullSite.assets.DiagnoseRasterIngestFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 139.
+
+```reaction
+when Transcoding.ingest (subject: target, code, detail, status: "invalid")
+where
+  view "responsive body image awaiting an answer" has (producer, target)
+  view "authored routed page" has (owner: producer, path)
+then
+  Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseRasterIngestFailures#2
+
+Authored path: `fullSite.assets.DiagnoseRasterIngestFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 139.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path), asked by fullSite.assets.DiagnoseRasterIngestFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.DiagnoseRasterRenditionFailures
+
+Authored path: `fullSite.assets.DiagnoseRasterRenditionFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 141.
+
+```reaction
+when Transcoding.generateRenditions (original, code, detail, status: "failed")
+where
+  view "responsive body image awaiting an answer" has (original, producer)
+  view "authored routed page" has (owner: producer, path)
+then
+  Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path)
+```
+
+### fullSite.assets.DiagnoseRasterRenditionFailures#2
+
+Authored path: `fullSite.assets.DiagnoseRasterRenditionFailures`.
+- Covered by [Assets](../design/compositions/Assets.md), line 141.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "images", severity: "error", source: path), asked by fullSite.assets.DiagnoseRasterRenditionFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.assets.GenerateRasterRenditions
+
+Authored path: `fullSite.assets.GenerateRasterRenditions`.
+- Covered by [Assets](../design/compositions/Assets.md), line 96.
+
+```reaction
+when Transcoding.ingest (original, status: "ingested")
+then
+  Transcoding.generateRenditions (original)
+```
+
+### fullSite.assets.HoldNonlocalBodyReferences
+
+Authored path: `fullSite.assets.HoldNonlocalBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 14.
+
+```reaction
+when Referencing.scan (part: "body", source)
+where
+  Referencing._references (source) has (raw, reference)
+  kind is targetKind (target: raw)
+  kind is among ["absolute", "external", "fragment"]
+then
+  Referencing.resolve (form: "address", reference, value: raw)
+```
+
+### fullSite.assets.HoldNonlocalLayoutReferences
+
+Authored path: `fullSite.assets.HoldNonlocalLayoutReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 159.
+
+```reaction
+when Referencing.scan (part: "layout", source)
+where
+  Referencing._references (source) has (raw, reference)
+  kind is targetKind (target: raw)
+  kind is among ["external", "fragment"]
+then
+  Referencing.resolve (form: "address", reference, value: raw)
+```
+
+### fullSite.assets.IngestRasterBodyImages
+
+Authored path: `fullSite.assets.IngestRasterBodyImages`.
+- Covered by [Assets](../design/compositions/Assets.md), line 93.
+
+```reaction
+when Referencing.scan (part: "body", source)
+where
+  view "raster image references in (source)" with (source) has (path, raw, target)
+  Filing._file (file: target) has (content)
+  projected is outputPathAddress (path)
+  address is retargetReference (original: raw, replacement: projected)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+then
+  Transcoding.ingest (content, subject: target)
+```
+
+### fullSite.assets.ProvideRasterOffers
+
+Authored path: `fullSite.assets.ProvideRasterOffers`.
+- Covered by [Assets](../design/compositions/Assets.md), line 121.
+
+```reaction
+when Manifesting.intend (claim, path, producer, status: "staged")
+where
+  view "responsive body image awaiting an answer" has (original, producer, reference)
+  Transcoding._renditions (original) has (fallback: false, format, order, rendition, width)
+  claim is artifactClaimForRendition (rendition)
+  Embedding._for (subject: reference) has (complete: false, embedding)
+  address is outputPathAddress (path)
+then
+  Embedding.provideCandidate (address, embedding, format, order, width)
+```
+
+### fullSite.assets.RebaseAbsoluteLayoutReferences
+
+Authored path: `fullSite.assets.RebaseAbsoluteLayoutReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 161.
+
+```reaction
+when Referencing.scan (part: "layout", source)
+where
+  Referencing._references (source) has (raw, reference)
+  kind is targetKind (target: raw)
+  kind is among ["absolute"]
+  view "deployed address for (target)" with (target: raw) has (url)
+  valid is isNonemptyBoundaryText (value: url)
+  valid is among [true]
+then
+  Referencing.resolve (form: "address", reference, value: url)
+```
+
+### fullSite.assets.RetargetRoutedBodyLinks
+
+Authored path: `fullSite.assets.RetargetRoutedBodyLinks`.
+- Covered by [Assets](../design/compositions/Assets.md), line 36.
+
+```reaction
+when Referencing.scan (part: "body", source)
+where
+  view "resolved local body references in (source)" with (source) has (assetOwner, raw, reference)
+  Routing._address (owner: assetOwner) has (address)
+  retargeted is retargetReference (original: raw, replacement: address)
+  valid is isNonemptyBoundaryText (value: retargeted)
+  valid is among [true]
+then
+  Referencing.resolve (form: "address", reference, value: retargeted)
+```
+
+### fullSite.assets.StageCopyableBodyAssets
+
+Authored path: `fullSite.assets.StageCopyableBodyAssets`.
+- Covered by [Assets](../design/compositions/Assets.md), line 58.
+
+```reaction
+when Referencing.scan (part: "body", source)
+where
+  view "copyable references in (source)" with (source) has (assetOwner, path, producer, raw, target)
+  Manifesting._openFor (producer) has (attempt)
+  projected is outputPathAddress (path)
+  address is retargetReference (original: raw, replacement: projected)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  Filing._file (file: target) has (content)
+  claim is artifactClaimForOwner (owner: assetOwner)
+then
+  Manifesting.intend (attempt, claim, content, medium: "application/octet-stream", path, producer)
+```
+
+### fullSite.assets.StageRasterFallbacks
+
+Authored path: `fullSite.assets.StageRasterFallbacks`.
+- Covered by [Assets](../design/compositions/Assets.md), line 99.
+
+```reaction
+when Transcoding.generateRenditions (original, status: "generated")
+where
+  view "responsive body image awaiting an answer" has (assetOwner, original, path, producer)
+  Manifesting._openFor (producer) has (attempt)
+  Transcoding._renditions (original) has (content, fallback: true, mediaType: medium)
+  claim is artifactClaimForOwner (owner: assetOwner)
+then
+  Manifesting.intend (attempt, claim, content, medium, path, producer)
+```
+
+### fullSite.assets.StageRasterRenditions
+
+Authored path: `fullSite.assets.StageRasterRenditions`.
+- Covered by [Assets](../design/compositions/Assets.md), line 113.
+
+```reaction
+when Embedding.declare (subject: reference, completed: false, status: "declared")
+where
+  view "responsive body image awaiting an answer" has (original, producer, reference)
+  Manifesting._openFor (producer) has (attempt)
+  Transcoding._renditions (original) has (content, fallback: false, mediaType: medium, name, rendition)
+  view "accepted paths" has (paths)
+  prefix is configuredPath (key: "assets", paths)
+  path is joinPath (name, prefix)
+  claim is artifactClaimForRendition (rendition)
+then
+  Manifesting.intend (attempt, claim, content, medium, path, producer)
+```
+
+### fullSite.assets.WarnAndProjectMissingBodyReferences:absent
+
+Authored path: `fullSite.assets.WarnAndProjectMissingBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 25.
+
+```reaction
+when Referencing.scan (part: "body", source)
+where
+  view "relative body references in (source)" with (source) has (pagePath, raw, status: "missing")
+  address is prospectiveLocalReferenceAddress (sourcePath: pagePath, target: raw)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  missingPath is absoluteReferencePath (target: address)
+then
+  Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath)
+```
+
+### fullSite.assets.WarnAndProjectMissingBodyReferences:absent:absent#2
+
+Authored path: `fullSite.assets.WarnAndProjectMissingBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 25.
+
+```reaction
+when Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath, diagnostic), asked by fullSite.assets.WarnAndProjectMissingBodyReferences:absent
+where
+  Diagnosing._for (source: missingPath) has (diagnostic)
+  earlier, Referencing.scan (part: "body", source)
+  view "relative body references in (source)" with (source) has (pagePath, raw, reference, status: "missing")
+  address is prospectiveLocalReferenceAddress (sourcePath: pagePath, target: raw)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  missingPath is absoluteReferencePath (target: address)
+then
+  Referencing.resolve (form: "address", reference, value: address)
+```
+
+### fullSite.assets.WarnAndProjectMissingBodyReferences:absent:unpublished#2
+
+Authored path: `fullSite.assets.WarnAndProjectMissingBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 25.
+
+```reaction
+when Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath, diagnostic), asked by fullSite.assets.WarnAndProjectMissingBodyReferences:absent
+where
+  Diagnosing._for (source: missingPath) has (diagnostic)
+  earlier, Referencing.scan (part: "body", source)
+  view "relative body references in (source)" with (source) has (pagePath, raw, reference, status: "found")
+  view "resolved local body references in (source)" with (source) has (assetOwner, reference, target)
+  no Routing._address (owner: assetOwner)
+  DocumentParsing._document (subject: target)
+  address is prospectiveLocalReferenceAddress (sourcePath: pagePath, target: raw)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  missingPath is absoluteReferencePath (target: address)
+then
+  Referencing.resolve (form: "address", reference, value: address)
+```
+
+### fullSite.assets.WarnAndProjectMissingBodyReferences:unpublished
+
+Authored path: `fullSite.assets.WarnAndProjectMissingBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 25.
+
+```reaction
+when Referencing.scan (part: "body", source)
+where
+  view "relative body references in (source)" with (source) has (pagePath, raw, reference, status: "found")
+  view "resolved local body references in (source)" with (source) has (assetOwner, reference, target)
+  no Routing._address (owner: assetOwner)
+  DocumentParsing._document (subject: target)
+  address is prospectiveLocalReferenceAddress (sourcePath: pagePath, target: raw)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  missingPath is absoluteReferencePath (target: address)
+then
+  Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath)
+```
+
+### fullSite.assets.WarnAndProjectMissingBodyReferences:unpublished:absent#2
+
+Authored path: `fullSite.assets.WarnAndProjectMissingBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 25.
+
+```reaction
+when Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath, diagnostic), asked by fullSite.assets.WarnAndProjectMissingBodyReferences:unpublished
+where
+  Diagnosing._for (source: missingPath) has (diagnostic)
+  earlier, Referencing.scan (part: "body", source)
+  view "relative body references in (source)" with (source) has (pagePath, raw, reference, status: "missing")
+  address is prospectiveLocalReferenceAddress (sourcePath: pagePath, target: raw)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  missingPath is absoluteReferencePath (target: address)
+then
+  Referencing.resolve (form: "address", reference, value: address)
+```
+
+### fullSite.assets.WarnAndProjectMissingBodyReferences:unpublished:unpublished#2
+
+Authored path: `fullSite.assets.WarnAndProjectMissingBodyReferences`.
+- Covered by [Assets](../design/compositions/Assets.md), line 25.
+
+```reaction
+when Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "references", severity: "warning", source: missingPath, diagnostic), asked by fullSite.assets.WarnAndProjectMissingBodyReferences:unpublished
+where
+  Diagnosing._for (source: missingPath) has (diagnostic)
+  earlier, Referencing.scan (part: "body", source)
+  view "relative body references in (source)" with (source) has (pagePath, raw, reference, status: "found")
+  view "resolved local body references in (source)" with (source) has (assetOwner, reference, target)
+  no Routing._address (owner: assetOwner)
+  DocumentParsing._document (subject: target)
+  address is prospectiveLocalReferenceAddress (sourcePath: pagePath, target: raw)
+  valid is isNonemptyBoundaryText (value: address)
+  valid is among [true]
+  missingPath is absoluteReferencePath (target: address)
+then
+  Referencing.resolve (form: "address", reference, value: address)
+```
+
+### fullSite.build.AdvanceFromConfiguration
+
+Authored path: `fullSite.build.AdvanceFromConfiguration`.
+- Covered by [Build](../design/compositions/Build.md), line 166.
+
+```reaction
+when Configuring.load ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  view "configuration is complete"
+  view "accepted paths" has (paths)
+  path is configuredPath (key: "content", paths)
+then
+  Locating.inspectLocation (name: "content", path)
+```
+
+### fullSite.build.AdvanceFromRender:complete
+
+Authored path: `fullSite.build.AdvanceFromRender`.
+- Covered by [Build](../design/compositions/Build.md), line 232.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  Manifesting._phase () has (phase: "OPEN")
+  no Manifesting._open ()
+  view "accepted deployment settings" has (deploy)
+  enabled is deployFlag (deploy, key: "sitemap")
+  enabled is among [false]
+  view "render gate is ready"
+then
+  Manifesting.seal ()
+```
+
+### fullSite.build.AdvanceFromRender:errors
+
+Authored path: `fullSite.build.AdvanceFromRender`.
+- Covered by [Build](../design/compositions/Build.md), line 232.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  Manifesting._phase () has (phase: "OPEN")
+  no Manifesting._open ()
+  view "accepted deployment settings" has (deploy)
+  enabled is deployFlag (deploy, key: "sitemap")
+  enabled is among [false]
+  no view "render gate is ready"
+  Diagnosing._clean () has (clean: false)
+then
+  Manifesting.seal ()
+```
+
+### fullSite.build.AdvanceFromSources:build-errors
+
+Authored path: `fullSite.build.AdvanceFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 217.
+- Covered by [Sources](../design/compositions/Sources.md), line 64.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  view "source roots are ready with publication (publishing)" with (publishing: true)
+  Installing._destination ()
+  no view "sources and indexes are complete with publication (publishing)" with (publishing: true)
+  Diagnosing._clean () has (clean: false)
+then
+  Manifesting.open ()
+```
+
+### fullSite.build.AdvanceFromSources:indexed-build
+
+Authored path: `fullSite.build.AdvanceFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 217.
+- Covered by [Sources](../design/compositions/Sources.md), line 64.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  view "source roots are ready with publication (publishing)" with (publishing: true)
+  Installing._destination ()
+  view "sources and indexes are complete with publication (publishing)" with (publishing: true)
+then
+  Manifesting.open ()
+```
+
+### fullSite.build.AdvanceFromSources:indexed-inspection
+
+Authored path: `fullSite.build.AdvanceFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 217.
+- Covered by [Sources](../design/compositions/Sources.md), line 64.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  purpose is among ["inspect"]
+  view "source roots are ready with publication (publishing)" with (publishing: false)
+  view "sources and indexes are complete with publication (publishing)" with (publishing: false)
+then
+  Manifesting.open ()
+```
+
+### fullSite.build.AdvanceFromSources:inspection-errors
+
+Authored path: `fullSite.build.AdvanceFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 217.
+- Covered by [Sources](../design/compositions/Sources.md), line 64.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  purpose is among ["inspect"]
+  view "source roots are ready with publication (publishing)" with (publishing: false)
+  no view "sources and indexes are complete with publication (publishing)" with (publishing: false)
+  Diagnosing._clean () has (clean: false)
+then
+  Manifesting.open ()
+```
+
+### fullSite.build.BuildFaultsInterruptDelivery
+
+Authored path: `fullSite.build.BuildFaultsInterruptDelivery`.
+- Covered by [Build](../design/compositions/Build.md), line 320.
+
+```reaction
+when any action is faulted
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+then
+  DeliveryArbitration.interrupt (delivery)
+```
+
+### fullSite.build.BuildRefusalsInterruptDelivery
+
+Authored path: `fullSite.build.BuildRefusalsInterruptDelivery`.
+- Covered by [Build](../design/compositions/Build.md), line 318.
+
+```reaction
+when any action is refused
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+then
+  DeliveryArbitration.interrupt (delivery)
+```
+
+### fullSite.build.BuildSiteAtConfiguredOutput
+
+Authored path: `fullSite.build.BuildSiteAtConfiguredOutput`.
+- Covered by [Build](../design/compositions/Build.md), line 51.
+- Covered by [Build](../design/compositions/Build.md), line 79.
+
+```reaction
+when RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [true]
+  absent is isAbsentDestination (value: destination)
+  absent is among [true]
+then
+  DeliveryArbitration.begin (purpose: "publish-configured")
+```
+
+### fullSite.build.BuildSiteAtConfiguredOutput#2
+
+Authored path: `fullSite.build.BuildSiteAtConfiguredOutput`.
+- Covered by [Build](../design/compositions/Build.md), line 51.
+- Covered by [Build](../design/compositions/Build.md), line 79.
+
+```reaction
+when DeliveryArbitration.begin (purpose: "publish-configured"), asked by fullSite.build.BuildSiteAtConfiguredOutput
+where
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  Locating.establishBase (path: directory)
+```
+
+### fullSite.build.BuildSiteAtConfiguredOutput:errors#3
+
+Authored path: `fullSite.build.BuildSiteAtConfiguredOutput`.
+- Covered by [Build](../design/compositions/Build.md), line 51.
+- Covered by [Build](../design/compositions/Build.md), line 79.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.BuildSiteAtConfiguredOutput#2
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (status: "none")
+  Diagnosing._clean () has (clean: false)
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (error: "BUILD_HAS_ERRORS", requestId)
+```
+
+### fullSite.build.BuildSiteAtConfiguredOutput:incomplete#3
+
+Authored path: `fullSite.build.BuildSiteAtConfiguredOutput`.
+- Covered by [Build](../design/compositions/Build.md), line 51.
+- Covered by [Build](../design/compositions/Build.md), line 79.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.BuildSiteAtConfiguredOutput#2
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (status: "none")
+  Diagnosing._clean () has (clean: true)
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (error: "BUILD_INCOMPLETE", requestId)
+```
+
+### fullSite.build.BuildSiteAtConfiguredOutput:installation-failed#3
+
+Authored path: `fullSite.build.BuildSiteAtConfiguredOutput`.
+- Covered by [Build](../design/compositions/Build.md), line 51.
+- Covered by [Build](../design/compositions/Build.md), line 79.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.BuildSiteAtConfiguredOutput#2
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (code, detail, status: "failed")
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (code, detail, error: "INSTALLATION_FAILED", requestId)
+```
+
+### fullSite.build.BuildSiteAtConfiguredOutput:installed#3
+
+Authored path: `fullSite.build.BuildSiteAtConfiguredOutput`.
+- Covered by [Build](../design/compositions/Build.md), line 51.
+- Covered by [Build](../design/compositions/Build.md), line 79.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.BuildSiteAtConfiguredOutput#2
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (kept, removed, replaced, status: "installed", written)
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (kept, removed, replaced, requestId, summary: former "site build summary", written)
+```
+
+### fullSite.build.BuildSiteAtDestination
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [true]
+  absent is isAbsentDestination (value: destination)
+  absent is among [false]
+  argumentValid is isNonemptyBoundaryText (value: destination)
+  argumentValid is among [true]
+then
+  DeliveryArbitration.begin (purpose: "publish-explicit")
+```
+
+### fullSite.build.BuildSiteAtDestination#2
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when DeliveryArbitration.begin (purpose: "publish-explicit"), asked by fullSite.build.BuildSiteAtDestination
+where
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  Locating.establishBase (path: directory)
+```
+
+### fullSite.build.BuildSiteAtDestination#3
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.BuildSiteAtDestination#2
+where
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  Locating.inspectLocation (name: "publication", path: destination)
+```
+
+### fullSite.build.BuildSiteAtDestination:errors#4
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when Locating.inspectLocation (name: "publication", path: destination), asked by fullSite.build.BuildSiteAtDestination#3
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (status: "none")
+  Diagnosing._clean () has (clean: false)
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (error: "BUILD_HAS_ERRORS", requestId)
+```
+
+### fullSite.build.BuildSiteAtDestination:incomplete#4
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when Locating.inspectLocation (name: "publication", path: destination), asked by fullSite.build.BuildSiteAtDestination#3
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (status: "none")
+  Diagnosing._clean () has (clean: true)
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (error: "BUILD_INCOMPLETE", requestId)
+```
+
+### fullSite.build.BuildSiteAtDestination:installation-failed#4
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when Locating.inspectLocation (name: "publication", path: destination), asked by fullSite.build.BuildSiteAtDestination#3
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (code, detail, status: "failed")
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (code, detail, error: "INSTALLATION_FAILED", requestId)
+```
+
+### fullSite.build.BuildSiteAtDestination:installed#4
+
+Authored path: `fullSite.build.BuildSiteAtDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 53.
+- Covered by [Build](../design/compositions/Build.md), line 80.
+
+```reaction
+when Locating.inspectLocation (name: "publication", path: destination), asked by fullSite.build.BuildSiteAtDestination#3
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  Installing._installation () has (kept, removed, replaced, status: "installed", written)
+  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+then
+  RequestBoundary.respond (kept, removed, replaced, requestId, summary: former "site build summary", written)
+```
+
+### fullSite.build.ConfigureBuildDestination:configured
+
+Authored path: `fullSite.build.ConfigureBuildDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 210.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: "public", status: "loaded")
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  no view "overlapping staging pair"
+  purpose is among ["publish-configured"]
+  view "publication place" has (contained: true, destination, resolved: true)
+  prefix is publicationTransactionPrefix (destination)
+then
+  Installing.configureDestination (destination, prefix)
+```
+
+### fullSite.build.ConfigureBuildDestination:explicit
+
+Authored path: `fullSite.build.ConfigureBuildDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 210.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: "public", status: "loaded")
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  no view "overlapping staging pair"
+  purpose is among ["publish-explicit"]
+  view "publication place" has (destination)
+  prefix is publicationTransactionPrefix (destination)
+then
+  Installing.configureDestination (destination, prefix)
+```
+
+### fullSite.build.DecodeSettingsFile
+
+Authored path: `fullSite.build.DecodeSettingsFile`.
+- Covered by [Build](../design/compositions/Build.md), line 159.
+
+```reaction
+when Filing.replaceTreeFromFile (name: "settings")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  view "UTF-8 site settings document" has (file, text: source)
+  schema is syncpressConfigSchema
+then
+  Configuring.load (schema, source, subject: file)
+```
+
+### fullSite.build.DiagnoseDestinationProblems
+
+Authored path: `fullSite.build.DiagnoseDestinationProblems`.
+- Covered by [Build](../design/compositions/Build.md), line 429.
+
+```reaction
+when Installing.configureDestination (destination: requested, code, detail, status: "problem")
+then
+  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: requested)
+```
+
+### fullSite.build.DiagnoseEstablishBaseProblems
+
+Authored path: `fullSite.build.DiagnoseEstablishBaseProblems`.
+- Covered by [Build](../design/compositions/Build.md), line 419.
+
+```reaction
+when Locating.establishBase (path: requested, code, detail, status: "problem")
+then
+  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: requested)
+```
+
+### fullSite.build.DiagnoseInspectLocationProblems
+
+Authored path: `fullSite.build.DiagnoseInspectLocationProblems`.
+- Covered by [Build](../design/compositions/Build.md), line 421.
+
+```reaction
+when Locating.inspectLocation (path: requested, code, detail, status: "problem")
+where
+  code is among ["LOCATION_UNRESOLVABLE"]
+then
+  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: requested)
+```
+
+### fullSite.build.DiagnoseSettingsLoadProblems
+
+Authored path: `fullSite.build.DiagnoseSettingsLoadProblems`.
+- Covered by [Build](../design/compositions/Build.md), line 425.
+
+```reaction
+when Filing.replaceTreeFromFile (code, detail, status: "problem")
+then
+  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: "site.yaml")
+```
+
+### fullSite.build.DiagnoseSourceRootProblems
+
+Authored path: `fullSite.build.DiagnoseSourceRootProblems`.
+- Covered by [Build](../design/compositions/Build.md), line 427.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: requested, code, detail, status: "problem")
+then
+  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: requested)
+```
+
+### fullSite.build.DiagnoseStagingBoundaryViolations:lexical
+
+Authored path: `fullSite.build.DiagnoseStagingBoundaryViolations`.
+- Covered by [Build](../design/compositions/Build.md), line 431.
+
+```reaction
+when Locating.inspectLocation (name, contained, path, place, resolved, status: "admitted")
+where
+  name is among ["settings", "content", "templates", "public", "output"]
+  contained is among [false]
+then
+  Diagnosing.report (code: "OUTSIDE_PROJECT", message: "A configured place escapes the project.", scope: "project-staging", severity: "error", source: path)
+```
+
+### fullSite.build.DiagnoseStagingBoundaryViolations:overlap-first
+
+Authored path: `fullSite.build.DiagnoseStagingBoundaryViolations`.
+- Covered by [Build](../design/compositions/Build.md), line 431.
+
+```reaction
+when Locating.inspectLocation (name, contained, path, place, resolved, status: "admitted")
+where
+  view "overlapping staging pair" has (otherPath, place)
+then
+  Diagnosing.report (code: "OVERLAPPING_LOCATIONS", message: "Project staging places overlap.", scope: "project-staging", severity: "error", source: otherPath)
+```
+
+### fullSite.build.DiagnoseStagingBoundaryViolations:overlap-second
+
+Authored path: `fullSite.build.DiagnoseStagingBoundaryViolations`.
+- Covered by [Build](../design/compositions/Build.md), line 431.
+
+```reaction
+when Locating.inspectLocation (name, contained, path, place, resolved, status: "admitted")
+where
+  view "overlapping staging pair" has (other: place, path: otherPath)
+then
+  Diagnosing.report (code: "OVERLAPPING_LOCATIONS", message: "Project staging places overlap.", scope: "project-staging", severity: "error", source: otherPath)
+```
+
+### fullSite.build.DiagnoseStagingBoundaryViolations:publication-lexical
+
+Authored path: `fullSite.build.DiagnoseStagingBoundaryViolations`.
+- Covered by [Build](../design/compositions/Build.md), line 431.
+
+```reaction
+when Locating.inspectLocation (name, contained, path, place, resolved, status: "admitted")
+where
+  name is among ["publication"]
+  DeliveryArbitration._active () has (interrupted: false, purpose: "publish-configured")
+  contained is among [false]
+then
+  Diagnosing.report (code: "OUTSIDE_PROJECT", message: "The configured output escapes the project.", scope: "project-staging", severity: "error", source: path)
+```
+
+### fullSite.build.DiagnoseStagingBoundaryViolations:publication-resolved
+
+Authored path: `fullSite.build.DiagnoseStagingBoundaryViolations`.
+- Covered by [Build](../design/compositions/Build.md), line 431.
+
+```reaction
+when Locating.inspectLocation (name, contained, path, place, resolved, status: "admitted")
+where
+  name is among ["publication"]
+  DeliveryArbitration._active () has (interrupted: false, purpose: "publish-configured")
+  contained is among [true]
+  resolved is among [false]
+then
+  Diagnosing.report (code: "OUTSIDE_PROJECT", message: "The configured output resolves outside the project.", scope: "project-staging", severity: "error", source: path)
+```
+
+### fullSite.build.DiagnoseStagingBoundaryViolations:resolved
+
+Authored path: `fullSite.build.DiagnoseStagingBoundaryViolations`.
+- Covered by [Build](../design/compositions/Build.md), line 431.
+
+```reaction
+when Locating.inspectLocation (name, contained, path, place, resolved, status: "admitted")
+where
+  name is among ["settings", "content", "templates", "public"]
+  contained is among [true]
+  resolved is among [false]
+then
+  Diagnosing.report (code: "OUTSIDE_PROJECT", message: "A configured place resolves outside the project.", scope: "project-staging", severity: "error", source: path)
+```
+
+### fullSite.build.InspectConfiguredPublication
+
+Authored path: `fullSite.build.InspectConfiguredPublication`.
+- Covered by [Build](../design/compositions/Build.md), line 184.
+
+```reaction
+when Locating.inspectLocation (name: "templates")
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose: "publish-configured")
+  view "accepted paths" has (paths)
+  path is configuredPath (key: "output", paths)
+then
+  Locating.inspectLocation (name: "publication", path)
+```
+
+### fullSite.build.InspectPublicRoot
+
+Authored path: `fullSite.build.InspectPublicRoot`.
+- Covered by [Build](../design/compositions/Build.md), line 188.
+
+```reaction
+when Locating.inspectLocation (name: "templates")
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  purpose is among ["inspect", "publish-explicit"]
+  view "accepted paths" has (paths)
+  path is configuredPath (key: "public", paths)
+then
+  Locating.inspectLocation (name: "public", path)
+```
+
+### fullSite.build.InspectPublicRootAfterPublication
+
+Authored path: `fullSite.build.InspectPublicRootAfterPublication`.
+- Covered by [Build](../design/compositions/Build.md), line 190.
+
+```reaction
+when Locating.inspectLocation (name: "publication")
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose: "publish-configured")
+  earlier, Locating.inspectLocation (name: "templates")
+  view "accepted paths" has (paths)
+  path is configuredPath (key: "public", paths)
+then
+  Locating.inspectLocation (name: "public", path)
+```
+
+### fullSite.build.InspectSettingsLocation
+
+Authored path: `fullSite.build.InspectSettingsLocation`.
+- Covered by [Build](../design/compositions/Build.md), line 148.
+
+```reaction
+when Locating.establishBase (status: "grounded")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+then
+  Locating.inspectLocation (name: "settings", path: "site.yaml")
+```
+
+### fullSite.build.InspectSite
+
+Authored path: `fullSite.build.InspectSite`.
+- Covered by [Build](../design/compositions/Build.md), line 60.
+- Covered by [Build](../design/compositions/Build.md), line 83.
+
+```reaction
+when RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [true]
+  argumentValid is isNonemptyBoundaryText (value: target)
+  argumentValid is among [true]
+then
+  DeliveryArbitration.begin (purpose: "inspect")
+```
+
+### fullSite.build.InspectSite#2
+
+Authored path: `fullSite.build.InspectSite`.
+- Covered by [Build](../design/compositions/Build.md), line 60.
+- Covered by [Build](../design/compositions/Build.md), line 83.
+
+```reaction
+when DeliveryArbitration.begin (purpose: "inspect"), asked by fullSite.build.InspectSite
+where
+  earlier, RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
+then
+  Locating.establishBase (path: directory)
+```
+
+### fullSite.build.InspectSite:found#3
+
+Authored path: `fullSite.build.InspectSite`.
+- Covered by [Build](../design/compositions/Build.md), line 60.
+- Covered by [Build](../design/compositions/Build.md), line 83.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.InspectSite#2
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  earlier, RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
+  view "inspection owner for (target)" with (target) has (owner)
+  view "display label for (owner)" with (owner) has (label)
+then
+  RequestBoundary.respond (inspection: former "site inspection for (owner)" with (owner), owner: label, requestId)
+```
+
+### fullSite.build.InspectSite:missing#3
+
+Authored path: `fullSite.build.InspectSite`.
+- Covered by [Build](../design/compositions/Build.md), line 60.
+- Covered by [Build](../design/compositions/Build.md), line 83.
+
+```reaction
+when Locating.establishBase (path: directory), asked by fullSite.build.InspectSite#2
+at the flow's settlement frontier
+where
+  no DeliveryArbitration._active ()
+  earlier, RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
+  no view "inspection owner for (target)" with (target)
+then
+  RequestBoundary.respond (error: "INSPECTION_TARGET_NOT_FOUND", requestId)
+```
+
+### fullSite.build.InspectTemplatesRoot
+
+Authored path: `fullSite.build.InspectTemplatesRoot`.
+- Covered by [Build](../design/compositions/Build.md), line 182.
+
+```reaction
+when Locating.inspectLocation (name: "content")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  view "accepted paths" has (paths)
+  path is configuredPath (key: "templates", paths)
+then
+  Locating.inspectLocation (name: "templates", path)
+```
+
+### fullSite.build.InstallPublishedSite
+
+Authored path: `fullSite.build.InstallPublishedSite`.
+- Covered by [Build](../design/compositions/Build.md), line 263.
+
+```reaction
+when Manifesting.seal ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  view "publication gate is ready"
+  Installing._installation () has (status: "none")
+then
+  Installing.install (entries: former "sealed installation tree")
+```
+
+### fullSite.build.LoadContentRoot
+
+Authored path: `fullSite.build.LoadContentRoot`.
+- Covered by [Build](../design/compositions/Build.md), line 196.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  no view "overlapping staging pair"
+  Locating._named (name: "content") has (place)
+  Locating._place (place) has (contained: true, real: directory, resolved: true)
+then
+  Filing.replaceTreeFromDirectory (directory, name: "content")
+```
+
+### fullSite.build.LoadPublicRoot
+
+Authored path: `fullSite.build.LoadPublicRoot`.
+- Covered by [Build](../design/compositions/Build.md), line 207.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: "templates", status: "loaded")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  no view "overlapping staging pair"
+  Locating._named (name: "public") has (place)
+  Locating._place (place) has (contained: true, real: directory, resolved: true)
+then
+  Filing.replaceTreeFromDirectory (directory, name: "public")
+```
+
+### fullSite.build.LoadSettingsFile
+
+Authored path: `fullSite.build.LoadSettingsFile`.
+- Covered by [Build](../design/compositions/Build.md), line 153.
+
+```reaction
+when Locating.inspectLocation (name: "settings")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  Locating._named (name: "settings") has (place)
+  Locating._place (place) has (contained: true, real, resolved: true)
+then
+  Filing.replaceTreeFromFile (name: "settings", path: "site.yaml", source: real)
+```
+
+### fullSite.build.LoadTemplatesRoot
+
+Authored path: `fullSite.build.LoadTemplatesRoot`.
+- Covered by [Build](../design/compositions/Build.md), line 204.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: "content", status: "loaded")
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  no view "overlapping staging pair"
+  Locating._named (name: "templates") has (place)
+  Locating._place (place) has (contained: true, real: directory, resolved: true)
+then
+  Filing.replaceTreeFromDirectory (directory, name: "templates")
+```
+
+### fullSite.build.ReadSiteSummary
+
+Authored path: `fullSite.build.ReadSiteSummary`.
+- Covered by [Build](../design/compositions/Build.md), line 61.
+- Covered by [Build](../design/compositions/Build.md), line 84.
+
+```reaction
+when RequestBoundary.request (path: "/site/summary", requestId)
+then
+  RequestBoundary.respond (requestId, summary: former "site build summary")
+```
+
+### fullSite.build.RejectInvalidBuildDestination
+
+Authored path: `fullSite.build.RejectInvalidBuildDestination`.
+- Covered by [Build](../design/compositions/Build.md), line 47.
+- Covered by [Build](../design/compositions/Build.md), line 78.
+
+```reaction
+when RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [true]
+  absent is isAbsentDestination (value: destination)
+  absent is among [false]
+  argumentValid is isNonemptyBoundaryText (value: destination)
+  argumentValid is among [false]
+then
+  RequestBoundary.respond (error: "INVALID_DESTINATION", requestId)
+```
+
+### fullSite.build.RejectInvalidBuildDirectory
+
+Authored path: `fullSite.build.RejectInvalidBuildDirectory`.
+- Covered by [Build](../design/compositions/Build.md), line 31.
+- Covered by [Build](../design/compositions/Build.md), line 44.
+- Covered by [Build](../design/compositions/Build.md), line 77.
+
+```reaction
+when RequestBoundary.request (destination, directory, path: "/site/build", requestId)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [false]
+then
+  RequestBoundary.respond (error: "INVALID_DIRECTORY", requestId)
+```
+
+### fullSite.build.RejectInvalidInspectDirectory
+
+Authored path: `fullSite.build.RejectInvalidInspectDirectory`.
+- Covered by [Build](../design/compositions/Build.md), line 33.
+- Covered by [Build](../design/compositions/Build.md), line 56.
+- Covered by [Build](../design/compositions/Build.md), line 81.
+
+```reaction
+when RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [false]
+then
+  RequestBoundary.respond (error: "INVALID_DIRECTORY", requestId)
+```
+
+### fullSite.build.RejectInvalidInspectTarget
+
+Authored path: `fullSite.build.RejectInvalidInspectTarget`.
+- Covered by [Build](../design/compositions/Build.md), line 58.
+- Covered by [Build](../design/compositions/Build.md), line 82.
+
+```reaction
+when RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
+where
+  directoryValid is isNonemptyBoundaryText (value: directory)
+  directoryValid is among [true]
+  argumentValid is isNonemptyBoundaryText (value: target)
+  argumentValid is among [false]
+then
+  RequestBoundary.respond (error: "INVALID_TARGET", requestId)
+```
+
+### fullSite.build.ReportInstallFailure
+
+Authored path: `fullSite.build.ReportInstallFailure`.
+- Covered by [Build](../design/compositions/Build.md), line 278.
+
+```reaction
+when Installing.install (code, detail, status: "failed")
+where
+  Installing._destination () has (destination)
+then
+  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: destination)
+```
+
+### fullSite.build.SealManifest
+
+Authored path: `fullSite.build.SealManifest`.
+- Covered by [Build](../design/compositions/Build.md), line 250.
+
+```reaction
+when Templating.evaluateSource (part: "sitemap")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false)
+then
+  Manifesting.seal ()
+```
+
+### fullSite.build.SettleAfterInstallation
+
+Authored path: `fullSite.build.SettleAfterInstallation`.
+- Covered by [Build](../design/compositions/Build.md), line 274.
+
+```reaction
+when Installing.install ()
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.SettleFinalWave:inspection
+
+Authored path: `fullSite.build.SettleFinalWave`.
+- Covered by [Build](../design/compositions/Build.md), line 257.
+
+```reaction
+when Manifesting.seal ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["inspect"]
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.SettleFinalWave:unpublishable
+
+Authored path: `fullSite.build.SettleFinalWave`.
+- Covered by [Build](../design/compositions/Build.md), line 257.
+
+```reaction
+when Manifesting.seal ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  no view "publication gate is ready"
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopAfterBaseProblem
+
+Authored path: `fullSite.build.StopAfterBaseProblem`.
+- Covered by [Build](../design/compositions/Build.md), line 151.
+
+```reaction
+when Locating.establishBase (status: "problem")
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopAfterSettingsInspection:absent
+
+Authored path: `fullSite.build.StopAfterSettingsInspection`.
+- Covered by [Build](../design/compositions/Build.md), line 157.
+
+```reaction
+when Locating.inspectLocation (name: "settings")
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  no Locating._named (name: "settings")
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopAfterSettingsInspection:escaping
+
+Authored path: `fullSite.build.StopAfterSettingsInspection`.
+- Covered by [Build](../design/compositions/Build.md), line 157.
+
+```reaction
+when Locating.inspectLocation (name: "settings")
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  Locating._named (name: "settings") has (place)
+  no Locating._place (place) has (contained: true, resolved: true)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopAfterSettingsLoad:encoding
+
+Authored path: `fullSite.build.StopAfterSettingsLoad`.
+- Covered by [Build](../design/compositions/Build.md), line 164.
+
+```reaction
+when Filing.replaceTreeFromFile (name: "settings", status)
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  no view "UTF-8 site settings document"
+  status is among ["loaded"]
+then
+  Diagnosing.report (code: "INVALID_TEXT", message: "site.yaml is not valid UTF-8.", scope: "project-staging", severity: "error", source: "site.yaml")
+```
+
+### fullSite.build.StopAfterSettingsLoad:encoding#2
+
+Authored path: `fullSite.build.StopAfterSettingsLoad`.
+- Covered by [Build](../design/compositions/Build.md), line 164.
+
+```reaction
+when Diagnosing.report (code: "INVALID_TEXT", message: "site.yaml is not valid UTF-8.", scope: "project-staging", severity: "error", source: "site.yaml"), asked by fullSite.build.StopAfterSettingsLoad:encoding
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  earlier, Filing.replaceTreeFromFile (name: "settings", status)
+  status is among ["loaded"]
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopAfterSettingsLoad:load-problem
+
+Authored path: `fullSite.build.StopAfterSettingsLoad`.
+- Covered by [Build](../design/compositions/Build.md), line 164.
+
+```reaction
+when Filing.replaceTreeFromFile (name: "settings", status)
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  no view "UTF-8 site settings document"
+  status is among ["problem"]
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopAfterSettingsLoad:load-problem#2
+
+Authored path: `fullSite.build.StopAfterSettingsLoad`.
+- Covered by [Build](../design/compositions/Build.md), line 164.
+
+```reaction
+when DeliveryArbitration.settle (delivery), asked by fullSite.build.StopAfterSettingsLoad:load-problem
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  earlier, Filing.replaceTreeFromFile (name: "settings", status)
+  status is among ["loaded"]
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromConfiguration
+
+Authored path: `fullSite.build.StopFromConfiguration`.
+- Covered by [Build](../design/compositions/Build.md), line 171.
+
+```reaction
+when Configuring.load ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  no view "configuration is complete"
+  no Locating._named (name: "content")
+  no Locating._named (name: "templates")
+  no Locating._named (name: "public")
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromRender:incomplete
+
+Authored path: `fullSite.build.StopFromRender`.
+- Covered by [Build](../design/compositions/Build.md), line 237.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  Manifesting._phase () has (phase: "OPEN")
+  no Manifesting._open ()
+  no view "render gate is ready"
+  Diagnosing._clean () has (clean: true)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromRender:open-attempt
+
+Authored path: `fullSite.build.StopFromRender`.
+- Covered by [Build](../design/compositions/Build.md), line 237.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  Manifesting._phase () has (phase: "OPEN")
+  Manifesting._open ()
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromRender:unopened
+
+Authored path: `fullSite.build.StopFromRender`.
+- Covered by [Build](../design/compositions/Build.md), line 237.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false)
+  Manifesting._phase () has (phase: "IDLE")
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromSources:incomplete-build
+
+Authored path: `fullSite.build.StopFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 226.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  view "source roots are ready with publication (publishing)" with (publishing: true)
+  Installing._destination ()
+  no view "sources and indexes are complete with publication (publishing)" with (publishing: true)
+  Diagnosing._clean () has (clean: true)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromSources:incomplete-inspection
+
+Authored path: `fullSite.build.StopFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 226.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["inspect"]
+  view "source roots are ready with publication (publishing)" with (publishing: false)
+  no view "sources and indexes are complete with publication (publishing)" with (publishing: false)
+  Diagnosing._clean () has (clean: true)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromSources:undirected
+
+Authored path: `fullSite.build.StopFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 226.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  view "source roots are ready with publication (publishing)" with (publishing: true)
+  no Installing._destination ()
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromSources:unready-build
+
+Authored path: `fullSite.build.StopFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 226.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["publish-configured", "publish-explicit"]
+  no view "source roots are ready with publication (publishing)" with (publishing: true)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.build.StopFromSources:unready-inspection
+
+Authored path: `fullSite.build.StopFromSources`.
+- Covered by [Build](../design/compositions/Build.md), line 226.
+
+```reaction
+when Locating.inspectLocation (name: "public")
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (delivery, interrupted: false, purpose)
+  purpose is among ["inspect"]
+  no view "source roots are ready with publication (publishing)" with (publishing: false)
+then
+  DeliveryArbitration.settle (delivery)
+```
+
+### fullSite.configuration.DeclareCollections:condition
+
+Authored path: `fullSite.configuration.DeclareCollections`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 62.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._entries (path: ["collections"], subject: file) has (key: name, value: entry)
+  selector is collectionSelector (entry)
+  direction is collectionDirection (entry)
+  hasSort is hasCollectionSort (entry)
+  hasCondition is hasCollectionCondition (entry)
+  hasSort is among [false]
+  hasCondition is among [true]
+  condition is collectionCondition (entry)
+then
+  Cataloging.declare (condition, direction, name, selector, sort: null)
+```
+
+### fullSite.configuration.DeclareCollections:plain
+
+Authored path: `fullSite.configuration.DeclareCollections`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 62.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._entries (path: ["collections"], subject: file) has (key: name, value: entry)
+  selector is collectionSelector (entry)
+  direction is collectionDirection (entry)
+  hasSort is hasCollectionSort (entry)
+  hasCondition is hasCollectionCondition (entry)
+  hasSort is among [false]
+  hasCondition is among [false]
+then
+  Cataloging.declare (condition: null, direction, name, selector, sort: null)
+```
+
+### fullSite.configuration.DeclareCollections:sort
+
+Authored path: `fullSite.configuration.DeclareCollections`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 62.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._entries (path: ["collections"], subject: file) has (key: name, value: entry)
+  selector is collectionSelector (entry)
+  direction is collectionDirection (entry)
+  hasSort is hasCollectionSort (entry)
+  hasCondition is hasCollectionCondition (entry)
+  hasSort is among [true]
+  hasCondition is among [false]
+  sort is collectionSort (entry)
+then
+  Cataloging.declare (condition: null, direction, name, selector, sort)
+```
+
+### fullSite.configuration.DeclareCollections:sort-condition
+
+Authored path: `fullSite.configuration.DeclareCollections`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 62.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._entries (path: ["collections"], subject: file) has (key: name, value: entry)
+  selector is collectionSelector (entry)
+  direction is collectionDirection (entry)
+  hasSort is hasCollectionSort (entry)
+  hasCondition is hasCollectionCondition (entry)
+  hasSort is among [true]
+  hasCondition is among [true]
+  sort is collectionSort (entry)
+  condition is collectionCondition (entry)
+then
+  Cataloging.declare (condition, direction, name, selector, sort)
+```
+
+### fullSite.configuration.DeclareImagePolicy
+
+Authored path: `fullSite.configuration.DeclareImagePolicy`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 59.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._value (path: ["images"], subject: file) has (value: images)
+  widths is imageWidths (images)
+  formats is imageFormats (images)
+then
+  Transcoding.configurePolicy (formats, widths)
+```
+
+### fullSite.configuration.DeclareMarkdownProfiles
+
+Authored path: `fullSite.configuration.DeclareMarkdownProfiles`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 54.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._value (path: ["markdown"], subject: file) has (value: markdown)
+  extensions is markdownExtensions (markdown)
+  raw is markdownRaw (markdown)
+  headingIds is markdownHeadingIds (markdown)
+then
+  Converting.declareProfile (extensions, headingIds, kind: "markdown", name: "markdown", raw)
+```
+
+### fullSite.configuration.DeclareMarkdownProfiles#2
+
+Authored path: `fullSite.configuration.DeclareMarkdownProfiles`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 54.
+
+```reaction
+when Converting.declareProfile (extensions, headingIds, kind: "markdown", name: "markdown", raw), asked by fullSite.configuration.DeclareMarkdownProfiles
+then
+  Converting.declareProfile (extensions: [], headingIds: false, kind: "verbatim", name: "verbatim", raw: true)
+```
+
+### fullSite.configuration.DeclarePaginationSeries
+
+Authored path: `fullSite.configuration.DeclarePaginationSeries`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 74.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._entries (path: ["deploy", "pagination"], subject: file) has (key: name, value: entry)
+  perPage is paginationPerPage (entry)
+  routePattern is paginationField (entry, key: "route")
+then
+  Paginating.declare (name, perPage, routePattern)
+```
+
+### fullSite.configuration.DeclareRedirects
+
+Authored path: `fullSite.configuration.DeclareRedirects`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 71.
+
+```reaction
+when Configuring.load (subject: file, status: "accepted")
+where
+  Configuring._entries (path: ["deploy", "redirects"], subject: file) has (key: from, value)
+  to is asTextValue (value)
+then
+  Redirecting.declare (from, to)
+```
+
+### fullSite.configuration.DiagnoseCollectionFailures
+
+Authored path: `fullSite.configuration.DiagnoseCollectionFailures`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 103.
+
+```reaction
+when Cataloging.declare (name: entryKey, code, detail, status: "invalid")
+where
+  view "accepted configuration file" has (file)
+  keys is domainPolicyFailurePath (code, entryKey, section: "collections")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "configuration", severity: "error", source: "site.yaml")
+```
+
+### fullSite.configuration.DiagnoseImagePolicyFailures
+
+Authored path: `fullSite.configuration.DiagnoseImagePolicyFailures`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 100.
+
+```reaction
+when Transcoding.configurePolicy (code, detail, status: "invalid")
+where
+  view "accepted configuration file" has (file)
+  keys is domainPolicyFailurePath (code, entryKey: "", section: "images")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "configuration", severity: "error", source: "site.yaml")
+```
+
+### fullSite.configuration.DiagnoseLoadedConfigurationProblems
+
+Authored path: `fullSite.configuration.DiagnoseLoadedConfigurationProblems`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 20.
+
+```reaction
+when Configuring.load (subject: file, status: "invalid")
+where
+  Configuring._problems (subject: file) has (code, column, line, message)
+then
+  Diagnosing.report (code, column, line, message, scope: "configuration", severity: "error", source: "site.yaml")
+```
+
+### fullSite.configuration.DiagnoseMarkdownProfileFailures
+
+Authored path: `fullSite.configuration.DiagnoseMarkdownProfileFailures`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 97.
+
+```reaction
+when Converting.declareProfile (code, detail, status: "invalid")
+where
+  view "accepted configuration file" has (file)
+  keys is domainPolicyFailurePath (code, entryKey: "", section: "markdown")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "configuration", severity: "error", source: "site.yaml")
+```
+
+### fullSite.configuration.DiagnosePaginationFailures
+
+Authored path: `fullSite.configuration.DiagnosePaginationFailures`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 109.
+
+```reaction
+when Paginating.declare (name: entryKey, code, detail, status: "invalid")
+where
+  view "accepted configuration file" has (file)
+  keys is domainPolicyFailurePath (code, entryKey, section: "deploy.pagination")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "configuration", severity: "error", source: "site.yaml")
+```
+
+### fullSite.configuration.DiagnoseRedirectFailures
+
+Authored path: `fullSite.configuration.DiagnoseRedirectFailures`.
+- Covered by [Configuration](../design/compositions/Configuration.md), line 106.
+
+```reaction
+when Redirecting.declare (from: entryKey, code, detail, status: "invalid")
+where
+  view "accepted configuration file" has (file)
+  keys is domainPolicyFailurePath (code, entryKey, section: "deploy.redirects")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "configuration", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.CheckRequiredNotFound
+
+Authored path: `fullSite.deployment.CheckRequiredNotFound`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 18.
+
+```reaction
+when Manifesting.open ()
+where
+  view "accepted deployment settings" has (deploy)
+  enabled is deployFlag (deploy, key: "requireNotFound")
+  enabled is among [true]
+  no view "authored routed page" has (address: "/404.html")
+  view "accepted configuration file" has (file)
+  Configuring._location (path: ["deploy", "requireNotFound"], subject: file) has (column, line)
+then
+  Diagnosing.report (code: "MISSING_NOT_FOUND", column, line, message: "A published content page must claim /404.html.", scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.ClaimPaginationRoutes
+
+Authored path: `fullSite.deployment.ClaimPaginationRoutes`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 112.
+
+```reaction
+when Paginating.paginate (series)
+where
+  Paginating._pages (series) has (address, page)
+  owner is routeOwnerForPage (page)
+then
+  Routing.claim (address, owner)
+```
+
+### fullSite.deployment.ClaimRedirectRoutes
+
+Authored path: `fullSite.deployment.ClaimRedirectRoutes`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 81.
+
+```reaction
+when Manifesting.open ()
+where
+  Redirecting._all () has (from: address, redirect)
+  owner is routeOwnerForRedirect (redirect)
+then
+  Routing.claim (address, owner)
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:feed
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Manifesting.intend (claim, path, producer, code, detail, status)
+where
+  status is among ["contested", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment artifact (claim) from (producer) of (kind)" with (claim, kind: "feed", producer) has (keys)
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:feed#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentArtifactIntents:feed
+where
+  earlier, Manifesting.intend (claim, path, producer, code, detail, status)
+  status is among ["contested"]
+  Manifesting._producers (path) has (producer: competing)
+  view "display label for (owner)" with (owner: competing) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:nojekyll
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Manifesting.intend (claim, path, producer, code, detail, status)
+where
+  status is among ["contested", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment artifact (claim) from (producer) of (kind)" with (claim, kind: "nojekyll", producer) has (keys)
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:nojekyll#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentArtifactIntents:nojekyll
+where
+  earlier, Manifesting.intend (claim, path, producer, code, detail, status)
+  status is among ["contested"]
+  Manifesting._producers (path) has (producer: competing)
+  view "display label for (owner)" with (owner: competing) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:pagination
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Manifesting.intend (claim, path, producer, code, detail, status)
+where
+  status is among ["contested", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment artifact (claim) from (producer) of (kind)" with (claim, kind: "pagination", producer) has (keys)
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:pagination#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentArtifactIntents:pagination
+where
+  earlier, Manifesting.intend (claim, path, producer, code, detail, status)
+  status is among ["contested"]
+  Manifesting._producers (path) has (producer: competing)
+  view "display label for (owner)" with (owner: competing) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:redirect
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Manifesting.intend (claim, path, producer, code, detail, status)
+where
+  status is among ["contested", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment artifact (claim) from (producer) of (kind)" with (claim, kind: "redirect", producer) has (keys)
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:redirect#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentArtifactIntents:redirect
+where
+  earlier, Manifesting.intend (claim, path, producer, code, detail, status)
+  status is among ["contested"]
+  Manifesting._producers (path) has (producer: competing)
+  view "display label for (owner)" with (owner: competing) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:sitemap
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Manifesting.intend (claim, path, producer, code, detail, status)
+where
+  status is among ["contested", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment artifact (claim) from (producer) of (kind)" with (claim, kind: "sitemap", producer) has (keys)
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentArtifactIntents:sitemap#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentArtifactIntents`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 195.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentArtifactIntents:sitemap
+where
+  earlier, Manifesting.intend (claim, path, producer, code, detail, status)
+  status is among ["contested"]
+  Manifesting._producers (path) has (producer: competing)
+  view "display label for (owner)" with (owner: competing) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.deployment.DiagnoseDeploymentRouteClaims:pagination
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentRouteClaims`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 191.
+
+```reaction
+when Routing.claim (owner, code, detail, holder, status)
+where
+  status is among ["taken", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment owner (owner) of (kind)" with (kind: "pagination", owner) has (key)
+  keys is deploymentFailureYamlPath (key, kind: "pagination")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentRouteClaims:pagination#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentRouteClaims`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 191.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentRouteClaims:pagination
+where
+  earlier, Routing.claim (owner, code, detail, holder, status)
+  status is among ["taken"]
+  view "display label for (owner)" with (owner: holder) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing route owner", source: label)
+```
+
+### fullSite.deployment.DiagnoseDeploymentRouteClaims:redirect
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentRouteClaims`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 191.
+
+```reaction
+when Routing.claim (owner, code, detail, holder, status)
+where
+  status is among ["taken", "invalid"]
+  view "accepted configuration file" has (file)
+  view "deployment owner (owner) of (kind)" with (kind: "redirect", owner) has (key)
+  keys is deploymentFailureYamlPath (key, kind: "redirect")
+  Configuring._location (path: keys, subject: file) has (column, line)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseDeploymentRouteClaims:redirect#2
+
+Authored path: `fullSite.deployment.DiagnoseDeploymentRouteClaims`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 191.
+
+```reaction
+when Diagnosing.report (code, column, line, message: detail, scope: "deployment", severity: "error", source: "site.yaml", diagnostic), asked by fullSite.deployment.DiagnoseDeploymentRouteClaims:redirect
+where
+  earlier, Routing.claim (owner, code, detail, holder, status)
+  status is among ["taken"]
+  view "display label for (owner)" with (owner: holder) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing route owner", source: label)
+```
+
+### fullSite.deployment.DiagnoseFeedRenderFailures
+
+Authored path: `fullSite.deployment.DiagnoseFeedRenderFailures`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 75.
+
+```reaction
+when Templating.evaluateSource (part: "feed", code, column, line, message, status: "failed")
+then
+  Diagnosing.report (code, column, line, message, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseMissingPaginationTargets:collection
+
+Authored path: `fullSite.deployment.DiagnoseMissingPaginationTargets`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 109.
+
+```reaction
+when Manifesting.open ()
+where
+  Paginating._allSeries () has (name)
+  view "accepted configuration file" has (file)
+  keys is deploymentFailureYamlPath (key: name, kind: "pagination")
+  Configuring._location (path: keys, subject: file) has (column, line)
+  view "pagination configuration for (name)" with (name) has (collection)
+  no Cataloging._named (name: collection)
+then
+  Diagnosing.report (code: "PAGINATION_COLLECTION_NOT_FOUND", column, line, message: "The pagination collection is not defined.", scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnoseMissingPaginationTargets:template
+
+Authored path: `fullSite.deployment.DiagnoseMissingPaginationTargets`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 109.
+
+```reaction
+when Manifesting.open ()
+where
+  Paginating._allSeries () has (name)
+  view "accepted configuration file" has (file)
+  keys is deploymentFailureYamlPath (key: name, kind: "pagination")
+  Configuring._location (path: keys, subject: file) has (column, line)
+  view "pagination configuration for (name)" with (name) has (templateName)
+  no Templating._template (name: templateName)
+then
+  Diagnosing.report (code: "TEMPLATE_NOT_FOUND", column, line, message: "The pagination template is not defined.", scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.DiagnosePaginationBodyFailures
+
+Authored path: `fullSite.deployment.DiagnosePaginationBodyFailures`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 199.
+
+```reaction
+when Templating.evaluateSource (part: "pagination-body", subject, code, column, line, message, source: reported, status: "failed")
+where
+  view "pagination page for (subject)" with (subject)
+  source is fallbackDiagnosticSource (fallback: "site.yaml", reported)
+then
+  Diagnosing.report (code, column, line, message, scope: "deployment", severity: "error", source)
+```
+
+### fullSite.deployment.DiagnosePaginationLayoutFailures
+
+Authored path: `fullSite.deployment.DiagnosePaginationLayoutFailures`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 203.
+
+```reaction
+when Templating.evaluateTemplate (part: "layout", subject, code, column, line, message, source: reported, status: "failed")
+where
+  view "pagination page for (subject)" with (subject)
+  source is fallbackDiagnosticSource (fallback: "site.yaml", reported)
+then
+  Diagnosing.report (code, column, line, message, scope: "deployment", severity: "error", source)
+```
+
+### fullSite.deployment.DiagnoseSitemapRenderFailures
+
+Authored path: `fullSite.deployment.DiagnoseSitemapRenderFailures`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 207.
+
+```reaction
+when Templating.evaluateSource (part: "sitemap", code, column, line, message, status: "failed")
+then
+  Diagnosing.report (code, column, line, message, scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.EmitClaimedRedirects:external
+
+Authored path: `fullSite.deployment.EmitClaimedRedirects`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 85.
+
+```reaction
+when Routing.claim (address, owner, status: "claimed")
+where
+  view "route owner (owner) comes from a redirect" with (owner) has (targetKind: kind, to: term)
+  path is addressOutputPath (address)
+  claim is artifactClaimForOwner (owner)
+  kind is among ["external"]
+  content is redirectHtmlDocument (canonical: term, target: term)
+then
+  Manifesting.intend (claim, content, medium: "text/html", path, producer: owner)
+```
+
+### fullSite.deployment.EmitClaimedRedirects:local
+
+Authored path: `fullSite.deployment.EmitClaimedRedirects`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 85.
+
+```reaction
+when Routing.claim (address, owner, status: "claimed")
+where
+  view "route owner (owner) comes from a redirect" with (owner) has (targetKind: kind, to: term)
+  path is addressOutputPath (address)
+  claim is artifactClaimForOwner (owner)
+  kind is among ["local"]
+  view "deployed address for (target)" with (target: term) has (url: target)
+  no view "absolute address for (address)" with (address: term)
+  content is redirectHtmlDocument (canonical: target, target)
+then
+  Manifesting.intend (claim, content, medium: "text/html", path, producer: owner)
+```
+
+### fullSite.deployment.EmitClaimedRedirects:origin
+
+Authored path: `fullSite.deployment.EmitClaimedRedirects`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 85.
+
+```reaction
+when Routing.claim (address, owner, status: "claimed")
+where
+  view "route owner (owner) comes from a redirect" with (owner) has (targetKind: kind, to: term)
+  path is addressOutputPath (address)
+  claim is artifactClaimForOwner (owner)
+  kind is among ["local"]
+  view "deployed address for (target)" with (target: term) has (url: target)
+  view "absolute address for (address)" with (address: term) has (url: canonical)
+  content is redirectHtmlDocument (canonical, target)
+then
+  Manifesting.intend (claim, content, medium: "text/html", path, producer: owner)
+```
+
+### fullSite.deployment.EmitNojekyllMarker
+
+Authored path: `fullSite.deployment.EmitNojekyllMarker`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 23.
+
+```reaction
+when Manifesting.open ()
+where
+  view "accepted deployment settings" has (deploy)
+  enabled is deployFlag (deploy, key: "nojekyll")
+  enabled is among [true]
+  view "accepted configuration file" has (file)
+  Configuring._node (path: ["deploy", "nojekyll"], subject: file) has (node)
+  producer is routeOwnerForFile (file)
+  claim is artifactClaimForNode (node)
+then
+  Manifesting.intend (claim, content: "", medium: "text/plain", path: ".nojekyll", producer)
+```
+
+### fullSite.deployment.PaginateDeclaredSeries
+
+Authored path: `fullSite.deployment.PaginateDeclaredSeries`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 104.
+
+```reaction
+when Manifesting.open ()
+where
+  Paginating._allSeries () has (name, series)
+  view "pagination configuration for (name)" with (name) has (collection, templateName)
+  Cataloging._named (name: collection) has (catalog)
+  Templating._template (name: templateName)
+then
+  Paginating.paginate (items: former "ordered item identities of catalog (catalog)" with (catalog), series)
+```
+
+### fullSite.deployment.RenderClaimedPaginationPages
+
+Authored path: `fullSite.deployment.RenderClaimedPaginationPages`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 122.
+
+```reaction
+when Templating.evaluateSource (part: "pagination-body", subject, output: content, status: "rendered")
+where
+  view "pagination page for (subject)" with (subject) has (name, page)
+  view "pagination configuration for (name)" with (name) has (templateName)
+  Paginating._series (name) has (series)
+  Paginating._pages (series) has (items, page)
+  Templating._template (name: templateName) has (template)
+  trusted is trustedLayoutPaths
+then
+  Templating.evaluateTemplate (context: former "layout context for pagination page (page)" with (content, items, page), part: "layout", subject, template, trusted)
+```
+
+### fullSite.deployment.RenderConfiguredFeed
+
+Authored path: `fullSite.deployment.RenderConfiguredFeed`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 48.
+
+```reaction
+when Manifesting.open ()
+where
+  view "accepted deployment settings" has (deploy)
+  enabled is hasConfiguredFeed (deploy)
+  enabled is among [true]
+  collection is feedField (deploy, key: "collection")
+  Cataloging._named (name: collection) has (catalog)
+  no view "invalid Atom entry in (catalog)" with (catalog)
+  path is feedField (deploy, key: "path")
+  address is outputPathAddress (path)
+  view "absolute address for (address)" with (address) has (url: link)
+  view "accepted configuration file" has (file)
+  whether Configuring._value (path: ["site", "title"], subject: file) has (value: siteTitle)
+  whether Configuring._value (path: ["site", "description"], subject: file) has (value: siteDescription)
+  whether Configuring._value (path: ["deploy", "feed", "title"], subject: file) has (value: feedTitle)
+  whether Configuring._value (path: ["deploy", "feed", "description"], subject: file) has (value: feedDescription)
+  titleFallback is textOr (otherwise: "Syncpress", value: siteTitle)
+  subtitleFallback is textOr (otherwise: "", value: siteDescription)
+  title is textOr (otherwise: titleFallback, value: feedTitle)
+  subtitle is textOr (otherwise: subtitleFallback, value: feedDescription)
+  subject is pageSubjectForFile (file)
+  source is atomFeedSource
+then
+  Templating.evaluateSource (context: former "Atom context for (catalog) and (link)" with (catalog, link, subtitle, title), part: "feed", source, subject, trusted: [])
+```
+
+### fullSite.deployment.RenderPaginationBodies
+
+Authored path: `fullSite.deployment.RenderPaginationBodies`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 115.
+
+```reaction
+when Routing.claim (owner, status: "claimed")
+where
+  view "deployment owner (owner) of (kind)" with (kind: "pagination", owner) has (key: name)
+  view "pagination configuration for (name)" with (name) has (collection)
+  Cataloging._named (name: collection) has (catalog)
+  Paginating._series (name) has (series)
+  Paginating._pages (series) has (items, page)
+  owner is routeOwnerForPage (page)
+  subject is pageSubjectForPage (page)
+  source is paginationBodySource
+then
+  Templating.evaluateSource (context: former "body context for catalog (catalog) slice (items)" with (catalog, items), part: "pagination-body", source, subject, trusted: [])
+```
+
+### fullSite.deployment.RenderSitemap:complete
+
+Authored path: `fullSite.deployment.RenderSitemap`.
+- Covered by [Build](../design/compositions/Build.md), line 245.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 155.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  Manifesting._phase () has (phase: "OPEN")
+  no Manifesting._open ()
+  view "accepted deployment settings" has (deploy)
+  enabled is deployFlag (deploy, key: "sitemap")
+  enabled is among [true]
+  view "accepted configuration file" has (file)
+  subject is pageSubjectForFile (file)
+  source is sitemapXmlSource
+  view "render gate is ready"
+then
+  Templating.evaluateSource (context: former "sitemap context in route order", part: "sitemap", source, subject, trusted: [])
+```
+
+### fullSite.deployment.RenderSitemap:errors
+
+Authored path: `fullSite.deployment.RenderSitemap`.
+- Covered by [Build](../design/compositions/Build.md), line 245.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 155.
+
+```reaction
+when Manifesting.open ()
+at the flow's settlement frontier
+where
+  DeliveryArbitration._active () has (interrupted: false)
+  Manifesting._phase () has (phase: "OPEN")
+  no Manifesting._open ()
+  view "accepted deployment settings" has (deploy)
+  enabled is deployFlag (deploy, key: "sitemap")
+  enabled is among [true]
+  view "accepted configuration file" has (file)
+  subject is pageSubjectForFile (file)
+  source is sitemapXmlSource
+  no view "render gate is ready"
+  Diagnosing._clean () has (clean: false)
+then
+  Templating.evaluateSource (context: former "sitemap context in route order", part: "sitemap", source, subject, trusted: [])
+```
+
+### fullSite.deployment.ReportFeedOriginRequired
+
+Authored path: `fullSite.deployment.ReportFeedOriginRequired`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 40.
+
+```reaction
+when Manifesting.open ()
+where
+  view "accepted deployment settings" has (deploy)
+  enabled is hasConfiguredFeed (deploy)
+  enabled is among [true]
+  view "accepted site settings" has (site)
+  origin is hasSiteOrigin (site)
+  origin is among [false]
+  view "accepted configuration file" has (file)
+  Configuring._location (path: ["deploy", "feed"], subject: file) has (column, line)
+then
+  Diagnosing.report (code: "ORIGIN_REQUIRED", column, line, message: "An Atom feed requires site.origin.", scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.ReportInvalidFeedEntries
+
+Authored path: `fullSite.deployment.ReportInvalidFeedEntries`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 43.
+
+```reaction
+when Manifesting.open ()
+where
+  view "accepted deployment settings" has (deploy)
+  enabled is hasConfiguredFeed (deploy)
+  enabled is among [true]
+  collection is feedField (deploy, key: "collection")
+  Cataloging._named (name: collection) has (catalog)
+  view "invalid Atom entry in (catalog)" with (catalog)
+  view "accepted configuration file" has (file)
+  Configuring._location (path: ["deploy", "feed"], subject: file) has (column, line)
+then
+  Diagnosing.report (code: "INVALID_FEED_ENTRY", column, line, message: "A feed entry needs a claimed URL and a valid date.", scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.ReportMissingFeedCollection
+
+Authored path: `fullSite.deployment.ReportMissingFeedCollection`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 36.
+
+```reaction
+when Manifesting.open ()
+where
+  view "accepted deployment settings" has (deploy)
+  enabled is hasConfiguredFeed (deploy)
+  enabled is among [true]
+  collection is feedField (deploy, key: "collection")
+  no Cataloging._named (name: collection)
+  view "accepted configuration file" has (file)
+  Configuring._location (path: ["deploy", "feed", "collection"], subject: file) has (column, line)
+then
+  Diagnosing.report (code: "FEED_COLLECTION_NOT_FOUND", column, line, message: "The feed collection is not defined.", scope: "deployment", severity: "error", source: "site.yaml")
+```
+
+### fullSite.deployment.ResolvedPaginationLayoutsStageOutput
+
+Authored path: `fullSite.deployment.ResolvedPaginationLayoutsStageOutput`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 141.
+
+```reaction
+when Referencing.resolve (completed: true, part: "layout", status: "resolved", subject)
+where
+  view "pagination page for (subject)" with (subject) has (address, page)
+  producer is routeOwnerForPage (page)
+  Routing._address (owner: producer) has (address)
+  claim is artifactClaimForOwner (owner: producer)
+  path is addressOutputPath (address)
+  Referencing._finished (part: "layout", subject) has (text)
+then
+  Manifesting.intend (claim, content: text, medium: "text/html", path, producer)
+```
+
+### fullSite.deployment.SettledPaginationLayoutsStageOutput
+
+Authored path: `fullSite.deployment.SettledPaginationLayoutsStageOutput`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 139.
+
+```reaction
+when Referencing.scan (part: "layout", subject, completed: true)
+where
+  view "pagination page for (subject)" with (subject) has (address, page)
+  producer is routeOwnerForPage (page)
+  Routing._address (owner: producer) has (address)
+  claim is artifactClaimForOwner (owner: producer)
+  path is addressOutputPath (address)
+  Referencing._finished (part: "layout", subject) has (text)
+then
+  Manifesting.intend (claim, content: text, medium: "text/html", path, producer)
+```
+
+### fullSite.deployment.StageRenderedFeed
+
+Authored path: `fullSite.deployment.StageRenderedFeed`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 71.
+
+```reaction
+when Templating.evaluateSource (part: "feed", subject, output: content, status: "rendered")
+where
+  view "accepted configuration file" has (file)
+  subject is pageSubjectForFile (file)
+  view "accepted deployment settings" has (deploy)
+  path is feedField (deploy, key: "path")
+  Configuring._node (path: ["deploy", "feed"], subject: file) has (node)
+  producer is routeOwnerForFile (file)
+  claim is artifactClaimForNode (node)
+then
+  Manifesting.intend (claim, content, medium: "application/atom+xml", path, producer)
+```
+
+### fullSite.deployment.StageSitemap
+
+Authored path: `fullSite.deployment.StageSitemap`.
+- Covered by [Build](../design/compositions/Build.md), line 246.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 160.
+
+```reaction
+when Templating.evaluateSource (part: "sitemap", subject, output: content, status: "rendered")
+where
+  view "accepted configuration file" has (file)
+  subject is pageSubjectForFile (file)
+  view "accepted site settings" has (site)
+  origin is hasSiteOrigin (site)
+  origin is among [true]
+  Configuring._node (path: ["deploy", "sitemap"], subject: file) has (node)
+  producer is routeOwnerForFile (file)
+  claim is artifactClaimForNode (node)
+then
+  Manifesting.intend (claim, content, medium: "application/xml", path: "sitemap.xml", producer)
+```
+
+### fullSite.rendering.BegunPageAttemptsFillBodies
+
+Authored path: `fullSite.rendering.BegunPageAttemptsFillBodies`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 25.
+
+```reaction
+when Manifesting.beginAttempt (producer)
+where
+  view "authored routed page" has (body, bodyLine, file, owner: producer, path)
+  view "rendering selection for (file)" with (file)
+  subject is pageSubjectForFile (file)
+  trusted is trustedBodyPaths
+then
+  Templating.evaluateSource (context: former "body Liquid context for (file)" with (file), part: "body", source: body, sourceLine: bodyLine, sourceName: path, subject, trusted)
+```
+
+### fullSite.rendering.ConvertedBodiesScan
+
+Authored path: `fullSite.rendering.ConvertedBodiesScan`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 49.
+
+```reaction
+when Converting.convert (part: "body", subject: file, output: text, status: "converted")
+where
+  producer is routeOwnerForFile (file)
+  Manifesting._openFor (producer)
+  subject is pageSubjectForFile (file)
+then
+  Referencing.scan (part: "body", subject, text)
+```
+
+### fullSite.rendering.DiagnoseAndAbortBodyConversionFailures
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortBodyConversionFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 136.
+
+```reaction
+when Converting.convert (part: "body", subject: file, code, detail: message, status: "failed")
+where
+  view "authored routed page" has (file, path)
+then
+  Diagnosing.report (code, message, scope: "rendering", severity: "error", source: path)
+```
+
+### fullSite.rendering.DiagnoseAndAbortBodyConversionFailures#2
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortBodyConversionFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 136.
+
+```reaction
+when Diagnosing.report (code, message, scope: "rendering", severity: "error", source: path), asked by fullSite.rendering.DiagnoseAndAbortBodyConversionFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.DiagnoseAndAbortBodyTemplateFailures
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortBodyTemplateFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 128.
+
+```reaction
+when Templating.evaluateSource (part: "body", subject, code, column, line, message, source: reported, status: "failed")
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  source is fallbackDiagnosticSource (fallback: path, reported)
+then
+  Diagnosing.report (code, column, line, message, scope: path, severity: "error", source)
+```
+
+### fullSite.rendering.DiagnoseAndAbortBodyTemplateFailures#2
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortBodyTemplateFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 128.
+
+```reaction
+when Diagnosing.report (code, column, line, message, scope: path, severity: "error", source), asked by fullSite.rendering.DiagnoseAndAbortBodyTemplateFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.DiagnoseAndAbortLayoutTemplateFailures
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortLayoutTemplateFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 130.
+
+```reaction
+when Templating.evaluateTemplate (part: "layout", subject, code, column, line, message, source: reported, status: "failed")
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  source is fallbackDiagnosticSource (fallback: path, reported)
+then
+  Diagnosing.report (code, column, line, message, scope: path, severity: "error", source)
+```
+
+### fullSite.rendering.DiagnoseAndAbortLayoutTemplateFailures#2
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortLayoutTemplateFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 130.
+
+```reaction
+when Diagnosing.report (code, column, line, message, scope: path, severity: "error", source), asked by fullSite.rendering.DiagnoseAndAbortLayoutTemplateFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.DiagnoseAndAbortPageManifestFailures
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortPageManifestFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 139.
+
+```reaction
+when Manifesting.intend (path: artifact, producer, code, detail: message, status)
+where
+  view "authored routed page" has (owner: producer, path)
+  status is among ["contested", "invalid"]
+then
+  Diagnosing.report (code, message, scope: artifact, severity: "error", source: path)
+```
+
+### fullSite.rendering.DiagnoseAndAbortPageManifestFailures:abort#2
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortPageManifestFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 139.
+
+```reaction
+when Diagnosing.report (code, message, scope: artifact, severity: "error", source: path, diagnostic), asked by fullSite.rendering.DiagnoseAndAbortPageManifestFailures
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.DiagnoseAndAbortPageManifestFailures:related#2
+
+Authored path: `fullSite.rendering.DiagnoseAndAbortPageManifestFailures`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 139.
+
+```reaction
+when Diagnosing.report (code, message, scope: artifact, severity: "error", source: path, diagnostic), asked by fullSite.rendering.DiagnoseAndAbortPageManifestFailures
+where
+  code is among ["PATH_CONTESTED"]
+  Manifesting._producers (path: artifact) has (producer: other)
+  no view "authored routed page" has (owner: other, path)
+  view "display label for (owner)" with (owner: other) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.rendering.FilledBodiesConvert
+
+Authored path: `fullSite.rendering.FilledBodiesConvert`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 43.
+
+```reaction
+when Templating.evaluateSource (part: "body", subject, output: source, status: "rendered")
+where
+  view "authored routed page" has (file, owner: producer)
+  subject is pageSubjectForFile (file)
+  Manifesting._openFor (producer)
+  view "rendering selection for (file)" with (file) has (profileName)
+  Converting._profile (name: profileName) has (profile)
+then
+  Converting.convert (part: "body", profile, source, subject: file)
+```
+
+### fullSite.rendering.InvalidPageSelectionsDiagnoseAndAbort
+
+Authored path: `fullSite.rendering.InvalidPageSelectionsDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 38.
+
+```reaction
+when Manifesting.beginAttempt (producer)
+where
+  view "authored routed page" has (file, owner: producer, path)
+  view "invalid rendering selection for (file)" with (file) has (code, detail)
+then
+  Diagnosing.report (code, message: detail, scope: "rendering", severity: "error", source: path)
+```
+
+### fullSite.rendering.InvalidPageSelectionsDiagnoseAndAbort#2
+
+Authored path: `fullSite.rendering.InvalidPageSelectionsDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 38.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "rendering", severity: "error", source: path), asked by fullSite.rendering.InvalidPageSelectionsDiagnoseAndAbort
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.MissingBodyProfilesDiagnoseAndAbort
+
+Authored path: `fullSite.rendering.MissingBodyProfilesDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 46.
+
+```reaction
+when Templating.evaluateSource (part: "body", subject, status: "rendered")
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "rendering selection for (file)" with (file) has (profileName)
+  no Converting._profile (name: profileName)
+then
+  Diagnosing.report (code: "PROFILE_NOT_FOUND", message: "The selected rendering profile is not defined.", scope: "rendering", severity: "error", source: path)
+```
+
+### fullSite.rendering.MissingBodyProfilesDiagnoseAndAbort#2
+
+Authored path: `fullSite.rendering.MissingBodyProfilesDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 46.
+
+```reaction
+when Diagnosing.report (code: "PROFILE_NOT_FOUND", message: "The selected rendering profile is not defined.", scope: "rendering", severity: "error", source: path), asked by fullSite.rendering.MissingBodyProfilesDiagnoseAndAbort
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.MissingBodyScansLayoutsDiagnoseAndAbort
+
+Authored path: `fullSite.rendering.MissingBodyScansLayoutsDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 68.
+
+```reaction
+when Referencing.scan (part: "body", subject, completed: true)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "rendering selection for (file)" with (file) has (templateName)
+  no Templating._template (name: templateName)
+then
+  Diagnosing.report (code: "TEMPLATE_NOT_FOUND", message: "The selected page template is not defined.", scope: "rendering", severity: "error", source: path)
+```
+
+### fullSite.rendering.MissingBodyScansLayoutsDiagnoseAndAbort#2
+
+Authored path: `fullSite.rendering.MissingBodyScansLayoutsDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 68.
+
+```reaction
+when Diagnosing.report (code: "TEMPLATE_NOT_FOUND", message: "The selected page template is not defined.", scope: "rendering", severity: "error", source: path), asked by fullSite.rendering.MissingBodyScansLayoutsDiagnoseAndAbort
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.MissingResolvedLayoutsDiagnoseAndAbort
+
+Authored path: `fullSite.rendering.MissingResolvedLayoutsDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 70.
+
+```reaction
+when Referencing.resolve (completed: true, part: "body", status: "resolved", subject)
+where
+  view "authored routed page" has (file, path)
+  subject is pageSubjectForFile (file)
+  view "rendering selection for (file)" with (file) has (templateName)
+  no Templating._template (name: templateName)
+then
+  Diagnosing.report (code: "TEMPLATE_NOT_FOUND", message: "The selected page template is not defined.", scope: "rendering", severity: "error", source: path)
+```
+
+### fullSite.rendering.MissingResolvedLayoutsDiagnoseAndAbort#2
+
+Authored path: `fullSite.rendering.MissingResolvedLayoutsDiagnoseAndAbort`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 70.
+
+```reaction
+when Diagnosing.report (code: "TEMPLATE_NOT_FOUND", message: "The selected page template is not defined.", scope: "rendering", severity: "error", source: path), asked by fullSite.rendering.MissingResolvedLayoutsDiagnoseAndAbort
+where
+  view "authored routed page" has (owner: producer, path)
+  Manifesting._latestAttempt (producer) has (attempt, state)
+  state is among ["OPEN", "ABORTED"]
+then
+  Manifesting.abortAttempt (attempt, producer)
+```
+
+### fullSite.rendering.OpenManifestBeginsPageAttempts
+
+Authored path: `fullSite.rendering.OpenManifestBeginsPageAttempts`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 12.
+
+```reaction
+when Manifesting.open ()
+where
+  view "authored routed page" has (owner)
+then
+  Manifesting.beginAttempt (producer: owner)
+```
+
+### fullSite.rendering.RenderedLayoutsScan
+
+Authored path: `fullSite.rendering.RenderedLayoutsScan`.
+- Covered by [Deployment](../design/compositions/Deployment.md), line 136.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 74.
+
+```reaction
+when Templating.evaluateTemplate (part: "layout", subject, output: text, status: "rendered")
+then
+  Referencing.scan (part: "layout", subject, text)
+```
+
+### fullSite.rendering.ResolvedBodyScansRenderLayouts
+
+Authored path: `fullSite.rendering.ResolvedBodyScansRenderLayouts`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 60.
+
+```reaction
+when Referencing.resolve (completed: true, part: "body", status: "resolved", subject)
+where
+  view "authored routed page" has (file, owner: producer)
+  subject is pageSubjectForFile (file)
+  Manifesting._openFor (producer)
+  view "rendering selection for (file)" with (file) has (templateName)
+  Templating._template (name: templateName) has (template)
+  trusted is trustedLayoutPaths
+then
+  Templating.evaluateTemplate (context: former "layout Liquid context for (file)" with (file), part: "layout", subject, template, trusted)
+```
+
+### fullSite.rendering.ResolvedLayoutScansStagePages
+
+Authored path: `fullSite.rendering.ResolvedLayoutScansStagePages`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 84.
+
+```reaction
+when Referencing.resolve (completed: true, part: "layout", status: "resolved", subject)
+where
+  view "authored routed page" has (address, file, owner: producer)
+  subject is pageSubjectForFile (file)
+  Manifesting._openFor (producer) has (attempt)
+  Referencing._finished (part: "layout", subject) has (text)
+  path is addressOutputPath (address)
+  claim is artifactClaimForOwner (owner: producer)
+then
+  Manifesting.intend (attempt, claim, content: text, medium: "text/html", path, producer)
+```
+
+### fullSite.rendering.SettledBodyScansRenderLayouts
+
+Authored path: `fullSite.rendering.SettledBodyScansRenderLayouts`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 58.
+
+```reaction
+when Referencing.scan (part: "body", subject, completed: true)
+where
+  view "authored routed page" has (file, owner: producer)
+  subject is pageSubjectForFile (file)
+  Manifesting._openFor (producer)
+  view "rendering selection for (file)" with (file) has (templateName)
+  Templating._template (name: templateName) has (template)
+  trusted is trustedLayoutPaths
+then
+  Templating.evaluateTemplate (context: former "layout Liquid context for (file)" with (file), part: "layout", subject, template, trusted)
+```
+
+### fullSite.rendering.SettledLayoutScansStagePages
+
+Authored path: `fullSite.rendering.SettledLayoutScansStagePages`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 82.
+
+```reaction
+when Referencing.scan (part: "layout", subject, completed: true)
+where
+  view "authored routed page" has (address, file, owner: producer)
+  subject is pageSubjectForFile (file)
+  Manifesting._openFor (producer) has (attempt)
+  Referencing._finished (part: "layout", subject) has (text)
+  path is addressOutputPath (address)
+  claim is artifactClaimForOwner (owner: producer)
+then
+  Manifesting.intend (attempt, claim, content: text, medium: "text/html", path, producer)
+```
+
+### fullSite.rendering.StagedPageHtmlCommitsAttempt
+
+Authored path: `fullSite.rendering.StagedPageHtmlCommitsAttempt`.
+- Covered by [Rendering](../design/compositions/Rendering.md), line 91.
+
+```reaction
+when Manifesting.intend (attempt, claim, path, producer, status: "staged")
+where
+  view "authored routed page" has (address, owner: producer)
+  claim is artifactClaimForOwner (owner: producer)
+  path is addressOutputPath (address)
+  Manifesting._openFor (producer) has (attempt)
+then
+  Manifesting.commitAttempt (attempt, producer)
+```
+
+### fullSite.sessions.AnnounceMisuse
+
+Authored path: `fullSite.sessions.AnnounceMisuse`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 159.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 172.
 
 ```reaction
 when RequestBoundary.request (path: "/cli/misuse", requestId)
 where
-  view "the Syncpress misuse report" has (text)
+  text is syncpressMisuse
 then
   Commanding.writeLine (stream: "error", text)
 ```
 
-### fullSite.commanding.AnnounceMisuse#2
+### fullSite.sessions.AnnounceMisuse#2
 
-Authored path: `fullSite.commanding.AnnounceMisuse`.
-- Covered by [Syncpress application composition](../design/application.md), line 14.
-- Covered by [Syncpress application composition](../design/application.md), line 237.
+Authored path: `fullSite.sessions.AnnounceMisuse`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 159.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 172.
 
 ```reaction
-when Commanding.writeLine (stream: "error", text), asked by fullSite.commanding.AnnounceMisuse
+when Commanding.writeLine (stream: "error", text), asked by fullSite.sessions.AnnounceMisuse
 where
   earlier, RequestBoundary.request (path: "/cli/misuse", requestId)
 then
   RequestBoundary.respond (requestId)
 ```
 
-### fullSite.commanding.AnnounceUsage
+### fullSite.sessions.AnnounceUsage
 
-Authored path: `fullSite.commanding.AnnounceUsage`.
-- Covered by [Syncpress application composition](../design/application.md), line 15.
-- Covered by [Syncpress application composition](../design/application.md), line 238.
+Authored path: `fullSite.sessions.AnnounceUsage`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 156.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 171.
 
 ```reaction
 when RequestBoundary.request (path: "/cli/usage", requestId)
 where
-  view "the Syncpress usage report" has (text)
+  text is syncpressUsage
 then
   Commanding.writeLine (stream: "output", text)
 ```
 
-### fullSite.commanding.AnnounceUsage#2
+### fullSite.sessions.AnnounceUsage#2
 
-Authored path: `fullSite.commanding.AnnounceUsage`.
-- Covered by [Syncpress application composition](../design/application.md), line 15.
-- Covered by [Syncpress application composition](../design/application.md), line 238.
+Authored path: `fullSite.sessions.AnnounceUsage`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 156.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 171.
 
 ```reaction
-when Commanding.writeLine (stream: "output", text), asked by fullSite.commanding.AnnounceUsage
+when Commanding.writeLine (stream: "output", text), asked by fullSite.sessions.AnnounceUsage
 where
   earlier, RequestBoundary.request (path: "/cli/usage", requestId)
 then
   RequestBoundary.respond (requestId)
 ```
 
-### fullSite.commanding.HoldUntilStopped
-
-Authored path: `fullSite.commanding.HoldUntilStopped`.
-- Covered by [Syncpress application composition](../design/application.md), line 16.
-- Covered by [Syncpress application composition](../design/application.md), line 239.
-
-```reaction
-when RequestBoundary.request (path: "/cli/hold", requestId)
-then
-  Holding.awaitStop ()
-```
-
-### fullSite.commanding.HoldUntilStopped#2
-
-Authored path: `fullSite.commanding.HoldUntilStopped`.
-- Covered by [Syncpress application composition](../design/application.md), line 16.
-- Covered by [Syncpress application composition](../design/application.md), line 239.
-
-```reaction
-when Holding.awaitStop (reason), asked by fullSite.commanding.HoldUntilStopped
-where
-  earlier, RequestBoundary.request (path: "/cli/hold", requestId)
-then
-  RequestBoundary.respond (reason, requestId)
-```
-
-### fullSite.commanding.InterpretCommandLine
-
-Authored path: `fullSite.commanding.InterpretCommandLine`.
-- Covered by [Syncpress application composition](../design/application.md), line 17.
-- Covered by [Syncpress application composition](../design/application.md), line 240.
-
-```reaction
-when RequestBoundary.request (arguments: supplied, path: "/cli/interpret", requestId)
-then
-  Commanding.captureArguments (arguments: supplied)
-```
-
-### fullSite.commanding.InterpretCommandLine:invalid#2
-
-Authored path: `fullSite.commanding.InterpretCommandLine`.
-- Covered by [Syncpress application composition](../design/application.md), line 17.
-- Covered by [Syncpress application composition](../design/application.md), line 240.
-
-```reaction
-when Commanding.captureArguments (arguments: supplied, words), asked by fullSite.commanding.InterpretCommandLine
-where
-  no view "the Syncpress command represented by words (words)" with (words)
-  earlier, RequestBoundary.request (arguments: supplied, path: "/cli/interpret", requestId)
-then
-  RequestBoundary.respond (error: "INVALID_USAGE", requestId)
-```
-
-### fullSite.commanding.InterpretCommandLine:recognized#2
-
-Authored path: `fullSite.commanding.InterpretCommandLine`.
-- Covered by [Syncpress application composition](../design/application.md), line 17.
-- Covered by [Syncpress application composition](../design/application.md), line 240.
-
-```reaction
-when Commanding.captureArguments (arguments: supplied, words), asked by fullSite.commanding.InterpretCommandLine
-where
-  view "the Syncpress command represented by words (words)" with (words)
-  earlier, RequestBoundary.request (arguments: supplied, path: "/cli/interpret", requestId)
-then
-  RequestBoundary.respond (requestId, words)
-```
-
-### fullSite.commanding.SetCommandLineExit
-
-Authored path: `fullSite.commanding.SetCommandLineExit`.
-- Covered by [Syncpress application composition](../design/application.md), line 18.
-- Covered by [Syncpress application composition](../design/application.md), line 241.
-
-```reaction
-when RequestBoundary.request (code, path: "/cli/exit", requestId)
-then
-  Commanding.setExitStatus (code)
-```
-
-### fullSite.commanding.SetCommandLineExit#2
-
-Authored path: `fullSite.commanding.SetCommandLineExit`.
-- Covered by [Syncpress application composition](../design/application.md), line 18.
-- Covered by [Syncpress application composition](../design/application.md), line 241.
-
-```reaction
-when Commanding.setExitStatus (code), asked by fullSite.commanding.SetCommandLineExit
-where
-  earlier, RequestBoundary.request (code, path: "/cli/exit", requestId)
-then
-  RequestBoundary.respond (requestId)
-```
-
-### fullSite.commanding.WriteCommandLine
-
-Authored path: `fullSite.commanding.WriteCommandLine`.
-- Covered by [Syncpress application composition](../design/application.md), line 19.
-- Covered by [Syncpress application composition](../design/application.md), line 242.
-
-```reaction
-when RequestBoundary.request (path: "/cli/write", requestId, stream, text)
-then
-  Commanding.writeLine (stream, text)
-```
-
-### fullSite.commanding.WriteCommandLine#2
-
-Authored path: `fullSite.commanding.WriteCommandLine`.
-- Covered by [Syncpress application composition](../design/application.md), line 19.
-- Covered by [Syncpress application composition](../design/application.md), line 242.
-
-```reaction
-when Commanding.writeLine (stream, text), asked by fullSite.commanding.WriteCommandLine
-where
-  earlier, RequestBoundary.request (path: "/cli/write", requestId, stream, text)
-then
-  RequestBoundary.respond (requestId)
-```
-
-### fullSite.deployment.AbsoluteDeploymentLayoutReferencesRebase
-
-Authored path: `fullSite.deployment.AbsoluteDeploymentLayoutReferencesRebase`.
-- Covered by [Syncpress application composition](../design/application.md), line 20.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", source)
-where
-  Referencing._references (source) has (raw, reference)
-  targetHasKind (kind: "absolute", target: raw)
-  view "site URL of target (target)" with (target: raw) has (url)
-then
-  Referencing.resolve (form: "address", reference, value: url)
-```
-
-### fullSite.deployment.ActivatedFeedWorkSnapshotsInputs
-
-Authored path: `fullSite.deployment.ActivatedFeedWorkSnapshotsInputs`.
-- Covered by [Syncpress application composition](../design/application.md), line 21.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "feed")
-  Cataloging._named (name: collectionName) has (catalog)
-  Governing._site () has (site)
-then
-  Deploying.snapshotFeed (entries: former "the deployment entries of catalog (catalog)" with (catalog), site, work)
-```
-
-### fullSite.deployment.ActivatedFeedsWithoutCollectionsDiagnose:diagnose
-
-Authored path: `fullSite.deployment.ActivatedFeedsWithoutCollectionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 22.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "feed")
-  no Cataloging._named (name: collectionName)
-then
-  Diagnosing.report (code: "FEED_COLLECTION_NOT_FOUND", message: "Feed names no configured collection.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.ActivatedFeedsWithoutCollectionsDiagnose:reject
-
-Authored path: `fullSite.deployment.ActivatedFeedsWithoutCollectionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 22.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "feed")
-  no Cataloging._named (name: collectionName)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.ActivatedNojekyllWorkBegins
-
-Authored path: `fullSite.deployment.ActivatedNojekyllWorkBegins`.
-- Covered by [Syncpress application composition](../design/application.md), line 23.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (kind: "nojekyll", producer)
-then
-  Emitting.beginAttempt (producer)
-```
-
-### fullSite.deployment.ActivatedPaginationPlansDivide
-
-Authored path: `fullSite.deployment.ActivatedPaginationPlansDivide`.
-- Covered by [Syncpress application composition](../design/application.md), line 24.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, deployment, kind: "pagination-plan", templateName)
-  Cataloging._named (name: collectionName) has (catalog)
-  Templating._template (name: templateName) has (template)
-then
-  Deploying.expandPagination (deployment, entries: former "the deployment entries of catalog (catalog)" with (catalog), template, work)
-```
-
-### fullSite.deployment.ActivatedPaginationPlansWithoutCollectionsDiagnose:diagnose
-
-Authored path: `fullSite.deployment.ActivatedPaginationPlansWithoutCollectionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 25.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "pagination-plan")
-  no Cataloging._named (name: collectionName)
-then
-  Diagnosing.report (code: "PAGINATION_COLLECTION_NOT_FOUND", message: "A pagination rule names no configured collection.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.ActivatedPaginationPlansWithoutCollectionsDiagnose:reject
-
-Authored path: `fullSite.deployment.ActivatedPaginationPlansWithoutCollectionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 25.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "pagination-plan")
-  no Cataloging._named (name: collectionName)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.ActivatedPaginationPlansWithoutTemplatesDiagnose:diagnose
-
-Authored path: `fullSite.deployment.ActivatedPaginationPlansWithoutTemplatesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 26.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "pagination-plan", templateName)
-  Cataloging._named (name: collectionName)
-  no Templating._template (name: templateName)
-then
-  Diagnosing.report (code: "TEMPLATE_NOT_FOUND", message: "A pagination rule selects an undefined template.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.ActivatedPaginationPlansWithoutTemplatesDiagnose:reject
-
-Authored path: `fullSite.deployment.ActivatedPaginationPlansWithoutTemplatesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 26.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (collection: collectionName, kind: "pagination-plan", templateName)
-  Cataloging._named (name: collectionName)
-  no Templating._template (name: templateName)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.ActivatedRoutedDeploymentWorkClaims
-
-Authored path: `fullSite.deployment.ActivatedRoutedDeploymentWorkClaims`.
-- Covered by [Syncpress application composition](../design/application.md), line 27.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  view "routed deployment work (work)" with (work) has (address, owner)
-then
-  Routing.claim (address, owner)
-```
-
-### fullSite.deployment.ActivatedSitemapWorkSnapshotsUrls
-
-Authored path: `fullSite.deployment.ActivatedSitemapWorkSnapshotsUrls`.
-- Covered by [Syncpress application composition](../design/application.md), line 28.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  view "active deployment work returned by queue transition (action, result)" with (action, result) has (work)
-  Deploying._work (work) has (kind: "sitemap")
-then
-  Deploying.snapshotSitemap (urls: former "the sitemap urls", work)
-```
-
-### fullSite.deployment.BegunFeedsIntend
-
-Authored path: `fullSite.deployment.BegunFeedsIntend`.
-- Covered by [Syncpress application composition](../design/application.md), line 29.
-
-```reaction
-when Emitting.beginAttempt (producer, attempt)
-where
-  Deploying._forProducer (producer) has (kind: "feed", work)
-  earlier, Deploying.prepareFeed (work, content, origin: true, path)
-then
-  Emitting.intend (attempt, content, medium: "application/atom+xml", path, producer)
-```
-
-### fullSite.deployment.BegunNojekyllWorkIntends
-
-Authored path: `fullSite.deployment.BegunNojekyllWorkIntends`.
-- Covered by [Syncpress application composition](../design/application.md), line 30.
-
-```reaction
-when Emitting.beginAttempt (producer, attempt)
-where
-  Deploying._forProducer (producer) has (kind: "nojekyll", path)
-then
-  Emitting.intend (attempt, content: "", medium: "text/plain", path, producer)
-```
-
-### fullSite.deployment.BegunPaginationPagesIntend
-
-Authored path: `fullSite.deployment.BegunPaginationPagesIntend`.
-- Covered by [Syncpress application composition](../design/application.md), line 31.
-
-```reaction
-when Emitting.beginAttempt (producer, attempt)
-where
-  Deploying._forProducer (producer) has (address, kind: "pagination-page")
-  view "output path of address (address)" with (address) has (path)
-  Referencing._finished (part: "deployment-layout", subject: producer) has (text)
-then
-  Emitting.intend (attempt, content: text, medium: "text/html", path, producer)
-```
-
-### fullSite.deployment.BegunRedirectsIntend
-
-Authored path: `fullSite.deployment.BegunRedirectsIntend`.
-- Covered by [Syncpress application composition](../design/application.md), line 32.
-
-```reaction
-when Emitting.beginAttempt (producer, attempt)
-where
-  Deploying._forProducer (producer) has (from: address, kind: "redirect", work)
-  view "output path of address (address)" with (address) has (path)
-  earlier, Deploying.prepareRedirect (work, content)
-then
-  Emitting.intend (attempt, content, medium: "text/html", path, producer)
-```
-
-### fullSite.deployment.BegunSitemapsIntend
-
-Authored path: `fullSite.deployment.BegunSitemapsIntend`.
-- Covered by [Syncpress application composition](../design/application.md), line 33.
-
-```reaction
-when Emitting.beginAttempt (producer, attempt)
-where
-  Deploying._forProducer (producer) has (kind: "sitemap", work)
-  earlier, Deploying.prepareSitemap (work, content, path)
-then
-  Emitting.intend (attempt, content, medium: "application/xml", path, producer)
-```
-
-### fullSite.deployment.ClaimedExternalRedirectsPrepare
-
-Authored path: `fullSite.deployment.ClaimedExternalRedirectsPrepare`.
-- Covered by [Syncpress application composition](../design/application.md), line 34.
-
-```reaction
-when Routing.claim (owner)
-where
-  Deploying._forOwner (owner) has (kind: "redirect", to: target, work)
-  targetHasKind (kind: "external", target)
-  content is deploymentRedirectDocument (canonical: target, target)
-then
-  Deploying.prepareRedirect (canonical: target, content, target, work)
-```
-
-### fullSite.deployment.ClaimedLocalRedirectsPrepare
-
-Authored path: `fullSite.deployment.ClaimedLocalRedirectsPrepare`.
-- Covered by [Syncpress application composition](../design/application.md), line 35.
-
-```reaction
-when Routing.claim (owner)
-where
-  Deploying._forOwner (owner) has (kind: "redirect", to: raw, work)
-  view "site URL of target (target)" with (target: raw) has (url: target)
-  view "absolute site URL of address (address)" with (address: raw) has (url: canonical)
-  content is deploymentRedirectDocument (canonical, target)
-then
-  Deploying.prepareRedirect (canonical, content, target, work)
-```
-
-### fullSite.deployment.ClaimedPaginationPagesPrepareContext
-
-Authored path: `fullSite.deployment.ClaimedPaginationPagesPrepareContext`.
-- Covered by [Syncpress application composition](../design/application.md), line 36.
-
-```reaction
-when Routing.claim (owner)
-where
-  Deploying._forOwner (owner) has (address, cards, collection, kind: "pagination-page", next, number, pages, previous, sourcePath, title, work)
-  Governing._site () has (site)
-  Cataloging._record () has (catalogs: collections)
-  whether view "absolute site URL of address (address)" with (address) has (url: canonicalUrl)
-  context is deploymentPaginationContext (address, canonicalUrl, cards, collection, collections, next, number, pages, previous, site, sourcePath, title)
-then
-  Deploying.preparePageContext (context, work)
-```
-
-### fullSite.deployment.ClaimedUnoriginatedRedirectsPrepare
-
-Authored path: `fullSite.deployment.ClaimedUnoriginatedRedirectsPrepare`.
-- Covered by [Syncpress application composition](../design/application.md), line 37.
-
-```reaction
-when Routing.claim (owner)
-where
-  Deploying._forOwner (owner) has (kind: "redirect", to: raw, work)
-  view "site URL of target (target)" with (target: raw) has (url: target)
-  no view "absolute site URL of address (address)" with (address: raw)
-  content is deploymentRedirectDocument (canonical: target, target)
-then
-  Deploying.prepareRedirect (canonical: target, content, target, work)
-```
-
-### fullSite.deployment.CommittedDeploymentArtifactsComplete
-
-Authored path: `fullSite.deployment.CommittedDeploymentArtifactsComplete`.
-- Covered by [Syncpress application composition](../design/application.md), line 38.
-
-```reaction
-when Emitting.commitAttempt (attempt, producer)
-where
-  view "committable deployment work of producer (producer)" with (producer) has (work)
-  Emitting._attempt (producer) has (attempt)
-then
-  Deploying.complete (work)
-```
-
-### fullSite.deployment.DeploymentBeginFailuresDiagnose
-
-Authored path: `fullSite.deployment.DeploymentBeginFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 39.
-
-```reaction
-when refused Emitting.beginAttempt (producer, detail, error)
-where
-  view "committable deployment work of producer (producer)" with (producer) has (work)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.DeploymentBeginFailuresDiagnose#2
-
-Authored path: `fullSite.deployment.DeploymentBeginFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 39.
-
-```reaction
-when Deploying.reject (work), asked by fullSite.deployment.DeploymentBeginFailuresDiagnose
-where
-  earlier, refused Emitting.beginAttempt (producer, detail, error)
-then
-  Diagnosing.report (code: error, message: detail, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.DeploymentCommitFailuresDiagnose
-
-Authored path: `fullSite.deployment.DeploymentCommitFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 40.
-
-```reaction
-when refused Emitting.commitAttempt (attempt, producer, detail, error)
-where
-  view "committable deployment work of producer (producer)" with (producer) has (work)
-  Emitting._open (producer) has (attempt)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.DeploymentCommitFailuresDiagnose#2
-
-Authored path: `fullSite.deployment.DeploymentCommitFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 40.
-
-```reaction
-when Deploying.reject (work), asked by fullSite.deployment.DeploymentCommitFailuresDiagnose
-where
-  earlier, refused Emitting.commitAttempt (attempt, producer, detail, error)
-then
-  Diagnosing.report (code: error, message: detail, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.DeploymentIntentFailuresFailAndAbort
-
-Authored path: `fullSite.deployment.DeploymentIntentFailuresFailAndAbort`.
-- Covered by [Syncpress application composition](../design/application.md), line 41.
-
-```reaction
-when refused Emitting.intend (attempt, path, producer, detail, error)
-where
-  view "committable deployment work of producer (producer)" with (producer)
-  Emitting._open (producer) has (attempt)
-then
-  Deploying.failWork (code: error, detail, path, producer)
-```
-
-### fullSite.deployment.DeploymentIntentFailuresFailAndAbort#2
-
-Authored path: `fullSite.deployment.DeploymentIntentFailuresFailAndAbort`.
-- Covered by [Syncpress application composition](../design/application.md), line 41.
-
-```reaction
-when Deploying.failWork (code: error, detail, path, producer), asked by fullSite.deployment.DeploymentIntentFailuresFailAndAbort
-where
-  earlier, refused Emitting.intend (attempt, path, producer, detail, error)
-then
-  Emitting.abortAttempt (attempt, producer)
-```
-
-### fullSite.deployment.DeploymentOutputFailuresRelateProducers
-
-Authored path: `fullSite.deployment.DeploymentOutputFailuresRelateProducers`.
-- Covered by [Syncpress application composition](../design/application.md), line 42.
-
-```reaction
-when Diagnosing.report (code: "PATH_CONTESTED", diagnostic)
-where
-  earlier, Deploying.failWork (path)
-  Emitting._producers (path) has (producer)
-then
-  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer.", source: producer)
-```
-
-### fullSite.deployment.DeploymentReferenceAnswerFailuresDiagnose:diagnose
-
-Authored path: `fullSite.deployment.DeploymentReferenceAnswerFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 43.
-
-```reaction
-when refused Referencing.resolve (reference, detail, error)
-where
-  Referencing._reference (reference) has (source)
-  Referencing._source (source) has (part: "deployment-layout", subject: owner)
-  Deploying._forOwner (owner)
-then
-  Diagnosing.report (code: error, message: detail, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.DeploymentReferenceAnswerFailuresDiagnose:reject
-
-Authored path: `fullSite.deployment.DeploymentReferenceAnswerFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 43.
-
-```reaction
-when refused Referencing.resolve (reference, detail, error)
-where
-  Referencing._reference (reference) has (source)
-  Referencing._source (source) has (part: "deployment-layout", subject: owner)
-  Deploying._forOwner (owner)
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.deployment.DeploymentReferenceScanFailuresDiagnose
-
-Authored path: `fullSite.deployment.DeploymentReferenceScanFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 44.
-
-```reaction
-when refused Referencing.scan (part: "deployment-layout", subject: owner, detail, error)
-where
-  Deploying._forOwner (owner)
-then
-  Diagnosing.report (code: error, message: detail, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.DeploymentReferenceScanFailuresDiagnose#2
-
-Authored path: `fullSite.deployment.DeploymentReferenceScanFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 44.
-
-```reaction
-when Diagnosing.report (code: error, message: detail, severity: "error", source: "site.yaml"), asked by fullSite.deployment.DeploymentReferenceScanFailuresDiagnose
-where
-  earlier, refused Referencing.scan (part: "deployment-layout", subject: owner, detail, error)
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.deployment.DescribedDeploymentOutputFailuresDiagnose
-
-Authored path: `fullSite.deployment.DescribedDeploymentOutputFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 45.
-
-```reaction
-when Deploying.failWork (path, code, message)
-then
-  Diagnosing.report (code, message, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.EmitPhaseStartsDeployment
-
-Authored path: `fullSite.deployment.EmitPhaseStartsDeployment`.
-- Covered by [Syncpress application composition](../design/application.md), line 46.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "emit", transitioned: true)
-where
-  Governing._publishing () has (policy)
-then
-  Deploying.start (policy)
-```
-
-### fullSite.deployment.EmptyPaginationLayoutScansBegin
-
-Authored path: `fullSite.deployment.EmptyPaginationLayoutScansBegin`.
-- Covered by [Syncpress application composition](../design/application.md), line 47.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", subject: owner, completed: true)
-where
-  Deploying._forOwner (owner) has (producer)
-then
-  Emitting.beginAttempt (producer)
-```
-
-### fullSite.deployment.FinishedPaginationLayoutAnswersBegin
-
-Authored path: `fullSite.deployment.FinishedPaginationLayoutAnswersBegin`.
-- Covered by [Syncpress application composition](../design/application.md), line 48.
-
-```reaction
-when Referencing.resolve (completed: true, part: "deployment-layout", subject: owner)
-where
-  Deploying._forOwner (owner) has (producer)
-then
-  Emitting.beginAttempt (producer)
-```
-
-### fullSite.deployment.GeneratedClaimsBeginDependencies
-
-Authored path: `fullSite.deployment.GeneratedClaimsBeginDependencies`.
-- Covered by [Syncpress application composition](../design/application.md), line 49.
-
-```reaction
-when Routing.claim (owner)
-where
-  Deploying._forOwner (owner)
-then
-  DependencyTracking.beginAttempt (subject: owner)
-```
-
-### fullSite.deployment.GeneratedDependenciesSettle
-
-Authored path: `fullSite.deployment.GeneratedDependenciesSettle`.
-- Covered by [Syncpress application composition](../design/application.md), line 50.
-
-```reaction
-when DependencyTracking.recordDependency (attempt, input: "site.yaml", subject: owner)
-where
-  Deploying._forOwner (owner)
-then
-  DependencyTracking.settleAttempt (attempt, subject: owner)
-```
-
-### fullSite.deployment.GeneratedDependenciesTrackConfiguration
-
-Authored path: `fullSite.deployment.GeneratedDependenciesTrackConfiguration`.
-- Covered by [Syncpress application composition](../design/application.md), line 51.
-
-```reaction
-when DependencyTracking.beginAttempt (subject: owner, attempt)
-where
-  Deploying._forOwner (owner)
-then
-  DependencyTracking.recordDependency (attempt, input: "site.yaml", subject: owner)
-```
-
-### fullSite.deployment.GeneratedRouteCollisionsDiagnose
-
-Authored path: `fullSite.deployment.GeneratedRouteCollisionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 52.
-
-```reaction
-when refused Routing.claim (owner, detail, error: "ADDRESS_TAKEN")
-where
-  Deploying._forOwner (owner)
-then
-  Diagnosing.report (code: "ROUTE_COLLISION", message: detail, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.GeneratedRouteCollisionsDiagnose#2
-
-Authored path: `fullSite.deployment.GeneratedRouteCollisionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 52.
-
-```reaction
-when Diagnosing.report (code: "ROUTE_COLLISION", message: detail, severity: "error", source: "site.yaml"), asked by fullSite.deployment.GeneratedRouteCollisionsDiagnose
-where
-  earlier, refused Routing.claim (owner, detail, error: "ADDRESS_TAKEN")
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.deployment.IntendedDeploymentArtifactsCommit
-
-Authored path: `fullSite.deployment.IntendedDeploymentArtifactsCommit`.
-- Covered by [Syncpress application composition](../design/application.md), line 53.
-
-```reaction
-when Emitting.intend (attempt, producer)
-where
-  view "committable deployment work of producer (producer)" with (producer)
-  Emitting._open (producer) has (attempt)
-then
-  Emitting.commitAttempt (attempt, producer)
-```
-
-### fullSite.deployment.InvalidDeploymentLayoutReferencesDiagnose:diagnose
-
-Authored path: `fullSite.deployment.InvalidDeploymentLayoutReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 54.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", source)
-where
-  Referencing._source (source) has (subject: owner)
-  Deploying._forOwner (owner)
-  Referencing._references (source) has (raw)
-  targetHasKind (kind: "relative", target: raw)
-then
-  Diagnosing.report (code: "RELATIVE_LAYOUT_REFERENCE", message: "A generated layout reference must be site-absolute, external, or fragment-only.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.InvalidDeploymentLayoutReferencesDiagnose:reject
-
-Authored path: `fullSite.deployment.InvalidDeploymentLayoutReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 54.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", source)
-where
-  Referencing._source (source) has (subject: owner)
-  Deploying._forOwner (owner)
-  Referencing._references (source) has (raw)
-  targetHasKind (kind: "relative", target: raw)
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.deployment.InvalidFeedEntriesDiagnose
-
-Authored path: `fullSite.deployment.InvalidFeedEntriesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 55.
-
-```reaction
-when Deploying.prepareFeed (work, origin: true, valid: false)
-then
-  Diagnosing.report (code: "INVALID_FEED_ENTRY", message: "Feed entries need a routed URL and a valid data.date.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.InvalidFeedEntriesDiagnose#2
-
-Authored path: `fullSite.deployment.InvalidFeedEntriesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 55.
-
-```reaction
-when Diagnosing.report (code: "INVALID_FEED_ENTRY", message: "Feed entries need a routed URL and a valid data.date.", severity: "error", source: "site.yaml"), asked by fullSite.deployment.InvalidFeedEntriesDiagnose
-where
-  earlier, Deploying.prepareFeed (work, origin: true, valid: false)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.InvalidGeneratedRoutesDiagnose
-
-Authored path: `fullSite.deployment.InvalidGeneratedRoutesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 56.
-
-```reaction
-when refused Routing.claim (owner, detail, error: "INVALID_ADDRESS")
-where
-  Deploying._forOwner (owner)
-then
-  Diagnosing.report (code: "INVALID_ADDRESS", message: detail, severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.InvalidGeneratedRoutesDiagnose#2
-
-Authored path: `fullSite.deployment.InvalidGeneratedRoutesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 56.
-
-```reaction
-when Diagnosing.report (code: "INVALID_ADDRESS", message: detail, severity: "error", source: "site.yaml"), asked by fullSite.deployment.InvalidGeneratedRoutesDiagnose
-where
-  earlier, refused Routing.claim (owner, detail, error: "INVALID_ADDRESS")
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.deployment.MissingRequiredNotFoundPagesDiagnose
-
-Authored path: `fullSite.deployment.MissingRequiredNotFoundPagesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 57.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "emit", transitioned: true)
-where
-  Governing._deployment () has (requireNotFound: true)
-  no Routing._owner (address: "/404.html")
-then
-  Diagnosing.report (code: "MISSING_NOT_FOUND", message: "deploy.requireNotFound requires an authored /404.html page.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.NonlocalDeploymentLayoutReferencesHold
-
-Authored path: `fullSite.deployment.NonlocalDeploymentLayoutReferencesHold`.
-- Covered by [Syncpress application composition](../design/application.md), line 58.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", source)
-where
-  view "held deployment layout reference of source (source)" with (source) has (raw, reference)
-then
-  Referencing.resolve (form: "address", reference, value: raw)
-```
-
-### fullSite.deployment.OriginlessFeedsDiagnose
-
-Authored path: `fullSite.deployment.OriginlessFeedsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 59.
-
-```reaction
-when Deploying.prepareFeed (work, origin: false)
-then
-  Diagnosing.report (code: "ORIGIN_REQUIRED", message: "Feed generation requires a valid site.origin.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.OriginlessFeedsDiagnose#2
-
-Authored path: `fullSite.deployment.OriginlessFeedsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 59.
-
-```reaction
-when Diagnosing.report (code: "ORIGIN_REQUIRED", message: "Feed generation requires a valid site.origin.", severity: "error", source: "site.yaml"), asked by fullSite.deployment.OriginlessFeedsDiagnose
-where
-  earlier, Deploying.prepareFeed (work, origin: false)
-then
-  Deploying.reject (work)
-```
-
-### fullSite.deployment.PaginationContextsRender
-
-Authored path: `fullSite.deployment.PaginationContextsRender`.
-- Covered by [Syncpress application composition](../design/application.md), line 60.
-
-```reaction
-when Deploying.preparePageContext (work, context, owner, template)
-then
-  Templating.attemptTemplate (channel: "deployment-rendering", context, subject: owner, template, trusted: [["page", "content"], (wildcard: ["collections", "*", "*", "excerpt"])])
-```
-
-### fullSite.deployment.PaginationTemplateFailuresDiagnose
-
-Authored path: `fullSite.deployment.PaginationTemplateFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 61.
-
-```reaction
-when Templating.attemptTemplate (channel: "deployment-rendering", subject: owner, code: error, message: detail, status: "failed")
-where
-  earlier, Deploying.preparePageContext (owner)
-  Deploying._forOwner (owner) has (kind: "pagination-page")
-  Templating._failureLocation (fallbackSource: "site.yaml", subject: owner) has (column, line, source)
-then
-  Diagnosing.report (code: error, column, line, message: detail, scope: "page-rendering", severity: "error", source)
-```
-
-### fullSite.deployment.PaginationTemplateFailuresReject
-
-Authored path: `fullSite.deployment.PaginationTemplateFailuresReject`.
-- Covered by [Syncpress application composition](../design/application.md), line 62.
-
-```reaction
-when Templating.attemptTemplate (channel: "deployment-rendering", subject: owner, status: "failed")
-where
-  earlier, Deploying.preparePageContext (owner)
-  Deploying._forOwner (owner) has (kind: "pagination-page")
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.deployment.PreparedFeedsBegin
-
-Authored path: `fullSite.deployment.PreparedFeedsBegin`.
-- Covered by [Syncpress application composition](../design/application.md), line 63.
-
-```reaction
-when Deploying.prepareFeed (work, origin: true, valid: true)
-where
-  Deploying._work (work) has (producer)
-then
-  Emitting.beginAttempt (producer)
-```
-
-### fullSite.deployment.PreparedRedirectsBegin
-
-Authored path: `fullSite.deployment.PreparedRedirectsBegin`.
-- Covered by [Syncpress application composition](../design/application.md), line 64.
-
-```reaction
-when Deploying.prepareRedirect (work)
-where
-  Deploying._work (work) has (producer)
-then
-  Emitting.beginAttempt (producer)
-```
-
-### fullSite.deployment.PreparedSitemapsBegin
-
-Authored path: `fullSite.deployment.PreparedSitemapsBegin`.
-- Covered by [Syncpress application composition](../design/application.md), line 65.
-
-```reaction
-when Deploying.prepareSitemap (work)
-where
-  Deploying._work (work) has (producer)
-then
-  Emitting.beginAttempt (producer)
-```
-
-### fullSite.deployment.RenderedPaginationLayoutsScan
-
-Authored path: `fullSite.deployment.RenderedPaginationLayoutsScan`.
-- Covered by [Syncpress application composition](../design/application.md), line 66.
-
-```reaction
-when Templating.attemptTemplate (channel: "deployment-rendering", subject: owner, output, status: "rendered")
-where
-  earlier, Deploying.preparePageContext (owner)
-  Deploying._forOwner (owner) has (kind: "pagination-page")
-then
-  Referencing.scan (part: "deployment-layout", subject: owner, text: output)
-```
-
-### fullSite.deployment.SnapshottedFeedInputsPrepare
-
-Authored path: `fullSite.deployment.SnapshottedFeedInputsPrepare`.
-- Covered by [Syncpress application composition](../design/application.md), line 67.
-
-```reaction
-when Deploying.snapshotFeed (work, description, entries, path, site, title)
-where
-  preparation is deploymentFeedPreparation (description, entries, path, site, title)
-then
-  Deploying.prepareFeed (preparation, work)
-```
-
-### fullSite.deployment.SnapshottedSitemapUrlsPrepare
-
-Authored path: `fullSite.deployment.SnapshottedSitemapUrlsPrepare`.
-- Covered by [Syncpress application composition](../design/application.md), line 68.
-
-```reaction
-when Deploying.snapshotSitemap (work, urls)
-where
-  content is deploymentSitemapDocument (urls)
-then
-  Deploying.prepareSitemap (content, work)
-```
-
-### fullSite.deployment.UnprojectableDeploymentLayoutReferencesDiagnose:diagnose
-
-Authored path: `fullSite.deployment.UnprojectableDeploymentLayoutReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 69.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", source)
-where
-  Referencing._source (source) has (subject: owner)
-  Deploying._forOwner (owner)
-  Referencing._references (source) has (raw)
-  targetHasKind (kind: "absolute", target: raw)
-  no view "site URL of target (target)" with (target: raw)
-then
-  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "A generated layout reference could not be projected.", severity: "error", source: "site.yaml")
-```
-
-### fullSite.deployment.UnprojectableDeploymentLayoutReferencesDiagnose:reject
-
-Authored path: `fullSite.deployment.UnprojectableDeploymentLayoutReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 69.
-
-```reaction
-when Referencing.scan (part: "deployment-layout", source)
-where
-  Referencing._source (source) has (subject: owner)
-  Deploying._forOwner (owner)
-  Referencing._references (source) has (raw)
-  targetHasKind (kind: "absolute", target: raw)
-  no view "site URL of target (target)" with (target: raw)
-then
-  Deploying.rejectOwnerWork (owner)
-```
-
-### fullSite.endpoints.AdvanceSiteBuild
-
-Authored path: `fullSite.endpoints.AdvanceSiteBuild`.
-- Covered by [Syncpress application composition](../design/application.md), line 70.
-
-```reaction
-when Phasing.completePhase (attempt, job, name: "site-build", transitioned: true)
-at the flow's settlement frontier
-where
-  Phasing._job (job) has (attempt: nextAttempt, name: "site-build", state: "running")
-  no view "pending failed rendering cleanup"
-then
-  Phasing.completePhase (attempt: nextAttempt, job)
-```
-
-### fullSite.endpoints.AdvanceStartedSiteBuild
-
-Authored path: `fullSite.endpoints.AdvanceStartedSiteBuild`.
-- Covered by [Syncpress application composition](../design/application.md), line 71.
-
-```reaction
-when Phasing.start (sequence, attempt, job, name: "site-build")
-at the flow's settlement frontier
-where
-  Phasing._running (sequence) has (attempt, job, name: "site-build")
-then
-  Phasing.completePhase (attempt, job)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-where
-  isAbsentValue (value: destination)
-then
-  Locating.recordRequest (name: "site", path: directory)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput#2
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when Locating.recordRequest (name: "site", path: directory), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput
-then
-  Phasing.declare (name: "site-build", phases: ["locate", "stage", "settings", "read", "route", "excerpt", "collect", "render", "emit"])
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput#3
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when Phasing.declare (name: "site-build", phases: ["locate", "stage", "settings", "read", "route", "excerpt", "collect", "render", "emit"], sequence), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput#2
-then
-  Phasing.start (sequence)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput#4
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when Phasing.start (sequence, job), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput#3
-at the flow's settlement frontier
-where
-  view "the settled site build of job (job)" with (job)
-then
-  DeliveryArbitration.settle (task: job)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput:errors#5
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput#4
-where
-  view "the settled site build of job (job)" with (job) has (state: "finished")
-  Diagnosing._clean () has (clean: false)
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (error: "BUILD_HAS_ERRORS", requestId)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput:failed#5
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput#4
-where
-  view "the settled site build of job (job)" with (job) has (state: "failed")
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (error: "BUILD_FAILED", requestId)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput:incomplete#5
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput#4
-where
-  view "the settled site build of job (job)" with (job) has (state: "finished")
-  Diagnosing._clean () has (clean: true)
-  no view "job (job) is a publishable site build" with (job)
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (error: "BUILD_INCOMPLETE", requestId)
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput:published#5
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput#4
-where
-  view "job (job) is a publishable site build" with (job)
-then
-  Emitting.reconcile ()
-```
-
-### fullSite.endpoints.BuildSiteAtConfiguredOutput:published#6
-
-Authored path: `fullSite.endpoints.BuildSiteAtConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 72.
-- Covered by [Syncpress application composition](../design/application.md), line 243.
-
-```reaction
-when Emitting.reconcile (kept, removed, replaced, written), asked by fullSite.endpoints.BuildSiteAtConfiguredOutput:published#5
-where
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (kept, removed, replaced, requestId, summary: former "the site build summary", written)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-where
-  isTextValue (value: destination)
-then
-  Locating.recordRequest (name: "site", path: directory)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination#2
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when Locating.recordRequest (name: "site", path: directory), asked by fullSite.endpoints.BuildSiteAtDestination
-where
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  Locating.recordRequest (name: "destination", path: destination)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination#3
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when Locating.recordRequest (name: "destination", path: destination), asked by fullSite.endpoints.BuildSiteAtDestination#2
-then
-  Phasing.declare (name: "site-build", phases: ["locate", "stage", "settings", "read", "route", "excerpt", "collect", "render", "emit"])
-```
-
-### fullSite.endpoints.BuildSiteAtDestination#4
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when Phasing.declare (name: "site-build", phases: ["locate", "stage", "settings", "read", "route", "excerpt", "collect", "render", "emit"], sequence), asked by fullSite.endpoints.BuildSiteAtDestination#3
-then
-  Phasing.start (sequence)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination#5
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when Phasing.start (sequence, job), asked by fullSite.endpoints.BuildSiteAtDestination#4
-at the flow's settlement frontier
-where
-  view "the settled site build of job (job)" with (job)
-then
-  DeliveryArbitration.settle (task: job)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination:errors#6
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtDestination#5
-where
-  view "the settled site build of job (job)" with (job) has (state: "finished")
-  Diagnosing._clean () has (clean: false)
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (error: "BUILD_HAS_ERRORS", requestId)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination:failed#6
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtDestination#5
-where
-  view "the settled site build of job (job)" with (job) has (state: "failed")
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (error: "BUILD_FAILED", requestId)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination:incomplete#6
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtDestination#5
-where
-  view "the settled site build of job (job)" with (job) has (state: "finished")
-  Diagnosing._clean () has (clean: true)
-  no view "job (job) is a publishable site build" with (job)
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (error: "BUILD_INCOMPLETE", requestId)
-```
-
-### fullSite.endpoints.BuildSiteAtDestination:published#6
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.BuildSiteAtDestination#5
-where
-  view "job (job) is a publishable site build" with (job)
-then
-  Emitting.reconcile ()
-```
-
-### fullSite.endpoints.BuildSiteAtDestination:published#7
-
-Authored path: `fullSite.endpoints.BuildSiteAtDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 73.
-- Covered by [Syncpress application composition](../design/application.md), line 244.
-
-```reaction
-when Emitting.reconcile (kept, removed, replaced, written), asked by fullSite.endpoints.BuildSiteAtDestination:published#6
-where
-  earlier, RequestBoundary.request (destination, directory, path: "/site/build", requestId)
-then
-  RequestBoundary.respond (kept, removed, replaced, requestId, summary: former "the site build summary", written)
-```
-
-### fullSite.endpoints.InspectSite
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
-then
-  Locating.recordRequest (name: "site", path: directory)
-```
-
-### fullSite.endpoints.InspectSite#2
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when Locating.recordRequest (name: "site", path: directory), asked by fullSite.endpoints.InspectSite
-then
-  Phasing.declare (name: "site-build", phases: ["locate", "stage", "settings", "read", "route", "excerpt", "collect", "render", "emit"])
-```
-
-### fullSite.endpoints.InspectSite#3
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when Phasing.declare (name: "site-build", phases: ["locate", "stage", "settings", "read", "route", "excerpt", "collect", "render", "emit"], sequence), asked by fullSite.endpoints.InspectSite#2
-then
-  Phasing.start (sequence)
-```
-
-### fullSite.endpoints.InspectSite#4
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when Phasing.start (sequence, job), asked by fullSite.endpoints.InspectSite#3
-at the flow's settlement frontier
-where
-  view "the settled site build of job (job)" with (job)
-then
-  DeliveryArbitration.settle (task: job)
-```
-
-### fullSite.endpoints.InspectSite:failed#5
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.InspectSite#4
-where
-  view "the settled site build of job (job)" with (job) has (state: "failed")
-  earlier, RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
-then
-  RequestBoundary.respond (error: "BUILD_FAILED", requestId)
-```
-
-### fullSite.endpoints.InspectSite:found#5
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.InspectSite#4
-where
-  view "the settled site build of job (job)" with (job) has (state: "finished")
-  earlier, RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
-  view "the inspection owner of target (target)" with (target) has (owner)
-then
-  RequestBoundary.respond (inspection: former "the site inspection of owner (owner)" with (owner), owner, requestId)
-```
-
-### fullSite.endpoints.InspectSite:missing#5
-
-Authored path: `fullSite.endpoints.InspectSite`.
-- Covered by [Syncpress application composition](../design/application.md), line 74.
-- Covered by [Syncpress application composition](../design/application.md), line 245.
-
-```reaction
-when DeliveryArbitration.settle (task: job, interrupted: false), asked by fullSite.endpoints.InspectSite#4
-where
-  view "the settled site build of job (job)" with (job) has (state: "finished")
-  earlier, RequestBoundary.request (directory, path: "/site/inspect", requestId, target)
-  no view "the inspection owner of target (target)" with (target)
-then
-  RequestBoundary.respond (error: "INSPECTION_TARGET_NOT_FOUND", requestId)
-```
-
-### fullSite.endpoints.ReadSiteSummary
-
-Authored path: `fullSite.endpoints.ReadSiteSummary`.
-- Covered by [Syncpress application composition](../design/application.md), line 75.
-- Covered by [Syncpress application composition](../design/application.md), line 246.
-
-```reaction
-when RequestBoundary.request (path: "/site/summary", requestId)
-then
-  RequestBoundary.respond (requestId, summary: former "the site build summary")
-```
-
-### fullSite.endpoints.SiteBuildFaultsInterruptAggregateDelivery
-
-Authored path: `fullSite.endpoints.SiteBuildFaultsInterruptAggregateDelivery`.
-- Covered by [Syncpress application composition](../design/application.md), line 76.
-
-```reaction
-when any action is faulted
-where
-  earlier, Phasing.start (job, name: "site-build")
-then
-  DeliveryArbitration.recordInterruption (task: job)
-```
-
-### fullSite.endpoints.SiteBuildRefusalsInterruptAggregateDelivery
-
-Authored path: `fullSite.endpoints.SiteBuildRefusalsInterruptAggregateDelivery`.
-- Covered by [Syncpress application composition](../design/application.md), line 77.
-
-```reaction
-when any action is refused
-where
-  earlier, Phasing.start (job, name: "site-build")
-then
-  DeliveryArbitration.recordInterruption (task: job)
-```
-
-### fullSite.excerpts.ExcerptConversionFailuresDiagnose
-
-Authored path: `fullSite.excerpts.ExcerptConversionFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 78.
-
-```reaction
-when refused Converting.convert (part: "excerpt", subject: page, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "excerpt", transitioned: true)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (path, root)
-then
-  Diagnosing.report (code: error, message: detail, severity: "error", source: path)
-```
-
-### fullSite.excerpts.PageExcerptsConvert
-
-Authored path: `fullSite.excerpts.PageExcerptsConvert`.
-- Covered by [Syncpress application composition](../design/application.md), line 79.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "excerpt", transitioned: true)
-where
-  Routing._claims () has (owner: page)
-  DocumentParsing._document (subject: page) has (body)
-  RenderTracking._latest (subject: page) has (profile: profileName)
-  Converting._profile (name: profileName) has (profile)
-then
-  Converting.convert (part: "excerpt", profile, source: body, subject: page)
-```
-
-### fullSite.images.AdmittedRasterImagesRender
-
-Authored path: `fullSite.images.AdmittedRasterImagesRender`.
-- Covered by [Syncpress application composition](../design/application.md), line 80.
-
-```reaction
-when Transcoding.ingest (original)
-where
-  Governing._images () has (formats, widths)
-then
-  Transcoding.generateRenditions (formats, original, widths)
-```
-
-### fullSite.images.CompletedEmbeddingsAnswer
-
-Authored path: `fullSite.images.CompletedEmbeddingsAnswer`.
-- Covered by [Syncpress application composition](../design/application.md), line 81.
-
-```reaction
-when Embedding.provideCandidate (embedding, completed: true)
-where
-  Embedding._embedding (embedding) has (subject: reference)
-  Embedding._markup (embedding) has (markup)
-then
-  Referencing.resolve (form: "markup", reference, value: markup)
-```
-
-### fullSite.images.DeclaredEmbeddingsAnswer
-
-Authored path: `fullSite.images.DeclaredEmbeddingsAnswer`.
-- Covered by [Syncpress application composition](../design/application.md), line 82.
-
-```reaction
-when Embedding.declare (completed: true, embedding)
-where
-  Embedding._embedding (embedding) has (subject: reference)
-  Embedding._markup (embedding) has (markup)
-then
-  Referencing.resolve (form: "markup", reference, value: markup)
-```
-
-### fullSite.images.PrimaryRasterImagesAdmit
-
-Authored path: `fullSite.images.PrimaryRasterImagesAdmit`.
-- Covered by [Syncpress application composition](../design/application.md), line 83.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "primary raster body asset reference of source (source)" with (source) has (content, image)
-then
-  Transcoding.ingest (content, subject: image)
-```
-
-### fullSite.images.RasterAdmissionsDiagnose
-
-Authored path: `fullSite.images.RasterAdmissionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 84.
-
-```reaction
-when refused Transcoding.ingest (subject: image, detail, error)
-where
-  earlier, Referencing.scan (part: "body", source)
-  view "resolved local body reference of source (source)" with (source) has (page, role: "image", target: image)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.images.RasterEmbeddingDeclarationsDiagnose
-
-Authored path: `fullSite.images.RasterEmbeddingDeclarationsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 85.
-
-```reaction
-when refused Embedding.declare (subject: reference, detail, error)
-where
-  Referencing._reference (reference) has (source)
-  Referencing._source (source) has (part: "body", subject: rendering)
-  RenderTracking._active (rendering) has (subject: page)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.images.RasterFallbacksDeclare
-
-Authored path: `fullSite.images.RasterFallbacksDeclare`.
-- Covered by [Syncpress application composition](../design/application.md), line 86.
-
-```reaction
-when Emitting.intend (attempt: emissionAttempt, path: sourcePath, producer: page)
-where
-  earlier, Transcoding.generateRenditions (original, derived)
-  earlier, Referencing.scan (part: "body", subject: rendering, source)
-  view "primary raster body asset reference of source (source)" with (source) has (image, page, raw, reference, rendering, sourcePath)
-  RenderTracking._active (rendering) has (emissionAttempt)
-  Referencing._reference (reference) has (attributes, label)
-  Transcoding._original (subject: image) has (original)
-  view "address of output path (path)" with (path: sourcePath) has (address)
-  view "retargeted reference from original (original) to replacement (replacement)" with (original: raw, replacement: address) has (target: fallback)
-  Transcoding._renditions (original) has (fallback: true, format, height, width)
-then
-  Embedding.declare (alternative: label, attributes, expects: derived, height, original: fallback, originalFormat: format, subject: reference, width)
-```
-
-### fullSite.images.RasterFallbacksStage
-
-Authored path: `fullSite.images.RasterFallbacksStage`.
-- Covered by [Syncpress application composition](../design/application.md), line 87.
-
-```reaction
-when Transcoding.generateRenditions (original)
-where
-  earlier, Referencing.scan (part: "body", source)
-  view "primary raster body asset reference of source (source)" with (source) has (image, page, rendering, sourcePath)
-  Transcoding._original (subject: image) has (original)
-  RenderTracking._active (rendering) has (emissionAttempt)
-  Transcoding._renditions (original) has (content, fallback: true, mediaType)
-then
-  Emitting.intend (attempt: emissionAttempt, claim: image, content, medium: mediaType, path: sourcePath, producer: page)
-```
-
-### fullSite.images.RasterOffersDiagnose
-
-Authored path: `fullSite.images.RasterOffersDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 88.
-
-```reaction
-when refused Embedding.provideCandidate (embedding, detail, error)
-where
-  Embedding._embedding (embedding) has (subject: reference)
-  Referencing._reference (reference) has (source)
-  Referencing._source (source) has (part: "body", subject: rendering)
-  RenderTracking._active (rendering) has (subject: page)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.images.RasterRendersDiagnose
-
-Authored path: `fullSite.images.RasterRendersDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 89.
-
-```reaction
-when refused Transcoding.generateRenditions (original, detail, error)
-where
-  earlier, Referencing.scan (part: "body", source)
-  view "resolved local body reference of source (source)" with (source) has (page, role: "image", target: image)
-  Transcoding._original (subject: image) has (original)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.images.RasterRenditionsOffer
-
-Authored path: `fullSite.images.RasterRenditionsOffer`.
-- Covered by [Syncpress application composition](../design/application.md), line 90.
-
-```reaction
-when Emitting.intend (path, producer: page)
-where
-  earlier, Embedding.declare (embedding)
-  view "responsive body image embedding (embedding)" with (embedding) has (original, page)
-  Transcoding._renditions (original) has (fallback: false, format, name, order, width)
-  Governing._paths () has (assets)
-  view "path joining prefix (prefix) and name (name)" with (name, prefix: assets) has (path)
-  view "address of output path (path)" with (path) has (address)
-then
-  Embedding.provideCandidate (address, embedding, format, order, width)
-```
-
-### fullSite.images.RasterRenditionsStage
-
-Authored path: `fullSite.images.RasterRenditionsStage`.
-- Covered by [Syncpress application composition](../design/application.md), line 91.
-
-```reaction
-when Embedding.declare (embedding)
-where
-  view "responsive body image embedding (embedding)" with (embedding) has (original, page, rendering)
-  RenderTracking._active (rendering) has (emissionAttempt)
-  Transcoding._renditions (original) has (content, fallback: false, mediaType, name, rendition)
-  Governing._paths () has (assets)
-  view "path joining prefix (prefix) and name (name)" with (name, prefix: assets) has (path)
-then
-  Emitting.intend (attempt: emissionAttempt, claim: rendition, content, medium: mediaType, path, producer: page)
-```
-
-### fullSite.images.UnretargetableRasterPrimaryImagesDiagnose
-
-Authored path: `fullSite.images.UnretargetableRasterPrimaryImagesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 92.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "primary raster body asset reference of source (source)" with (source) has (page, raw, sourcePath: assetPath)
-  view "address of output path (path)" with (path: assetPath) has (address)
-  no view "retargeted reference from original (original) to replacement (replacement)" with (original: raw, replacement: address)
-  Filing._file (file: page) has (path: pagePath)
-then
-  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "This local reference cannot be safely retargeted.", scope: "page-rendering", severity: "error", source: pagePath)
-```
-
-### fullSite.references.AbsoluteLayoutReferencesRebase
-
-Authored path: `fullSite.references.AbsoluteLayoutReferencesRebase`.
-- Covered by [Syncpress application composition](../design/application.md), line 93.
-
-```reaction
-when Referencing.scan (part: "layout", source)
-where
-  Referencing._references (source) has (raw, reference)
-  targetHasKind (kind: "absolute", target: raw)
-  view "site URL of target (target)" with (target: raw) has (url)
-then
-  Referencing.resolve (form: "address", reference, value: url)
-```
-
-### fullSite.references.ClaimedBodyReferencesRetarget
-
-Authored path: `fullSite.references.ClaimedBodyReferencesRetarget`.
-- Covered by [Syncpress application composition](../design/application.md), line 94.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "resolved local body reference of source (source)" with (source) has (raw, reference, target)
-  Routing._address (owner: target) has (address)
-  view "retargeted reference from original (original) to replacement (replacement)" with (original: raw, replacement: address) has (target: value)
-then
-  Referencing.resolve (form: "address", reference, value)
-```
-
-### fullSite.references.CopiedBodyAssetsAnswer
-
-Authored path: `fullSite.references.CopiedBodyAssetsAnswer`.
-- Covered by [Syncpress application composition](../design/application.md), line 95.
-
-```reaction
-when Emitting.intend (path: sourcePath, producer: page)
-where
-  earlier, Referencing.scan (part: "body", subject: rendering, source)
-  view "copyable body asset of source (source)" with (source) has (page, raw, reference, rendering, sourcePath)
-  view "address of output path (path)" with (path: sourcePath) has (address)
-  view "retargeted reference from original (original) to replacement (replacement)" with (original: raw, replacement: address) has (target: value)
-then
-  Referencing.resolve (form: "address", reference, value)
-```
-
-### fullSite.references.CopyableBodyAssetsCopy
-
-Authored path: `fullSite.references.CopyableBodyAssetsCopy`.
-- Covered by [Syncpress application composition](../design/application.md), line 96.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "copyable body asset of source (source)" with (source) has (asset: target, content, page, rendering, sourcePath)
-  RenderTracking._active (rendering) has (emissionAttempt)
-then
-  Emitting.intend (attempt: emissionAttempt, claim: target, content, medium: "application/octet-stream", path: sourcePath, producer: page)
-```
-
-### fullSite.references.InvalidBodyReferencesDiagnose
-
-Authored path: `fullSite.references.InvalidBodyReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 97.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "relative body reference of source (source)" with (source) has (page, raw)
-  Filing._resolution (address: raw, file: page) has (status: "invalid")
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "This local reference has an invalid path spelling.", scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.references.MissingAbsoluteReferencesDiagnose
-
-Authored path: `fullSite.references.MissingAbsoluteReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 98.
-
-```reaction
-when any action is returned (action, concept: "Deploying", result)
-where
-  deploymentTransitionCompleted (action, result)
-  Deploying._outcome () has (state: "completed")
-  view "site-absolute reference without a produced target" has (target)
-then
-  Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "site-reference-checking", severity: "warning", source: target)
-```
-
-### fullSite.references.MissingBodyReferencesDiagnose
-
-Authored path: `fullSite.references.MissingBodyReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 99.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "relative body reference of source (source)" with (source) has (page, raw)
-  Filing._resolution (address: raw, file: page) has (status: "missing")
-  Filing._file (file: page) has (path: pagePath)
-  view "prospective URL for local reference (raw) from source path (sourcePath)" with (raw, sourcePath: pagePath) has (target: address)
-then
-  Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "site-reference-checking", severity: "warning", source: address)
-```
-
-### fullSite.references.MissingBodyReferencesHold
-
-Authored path: `fullSite.references.MissingBodyReferencesHold`.
-- Covered by [Syncpress application composition](../design/application.md), line 100.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "relative body reference of source (source)" with (source) has (page, raw, reference)
-  Filing._resolution (address: raw, file: page) has (status: "missing")
-  Filing._file (file: page) has (path: pagePath)
-  view "prospective URL for local reference (raw) from source path (sourcePath)" with (raw, sourcePath: pagePath) has (value)
-then
-  Referencing.resolve (form: "address", reference, value)
-```
-
-### fullSite.references.NonlocalBodyReferencesHold
-
-Authored path: `fullSite.references.NonlocalBodyReferencesHold`.
-- Covered by [Syncpress application composition](../design/application.md), line 101.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "held body reference of source (source)" with (source) has (raw, reference)
-then
-  Referencing.resolve (form: "address", reference, value: raw)
-```
-
-### fullSite.references.NonlocalLayoutReferencesHold
-
-Authored path: `fullSite.references.NonlocalLayoutReferencesHold`.
-- Covered by [Syncpress application composition](../design/application.md), line 102.
-
-```reaction
-when Referencing.scan (part: "layout", source)
-where
-  view "held layout reference of source (source)" with (source) has (raw, reference)
-then
-  Referencing.resolve (form: "address", reference, value: raw)
-```
-
-### fullSite.references.OutsideBodyReferencesDiagnose
-
-Authored path: `fullSite.references.OutsideBodyReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 103.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "relative body reference of source (source)" with (source) has (page, raw)
-  Filing._resolution (address: raw, file: page) has (status: "outside")
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: "OUTSIDE_LOCAL_REFERENCE", message: "This local reference leaves the content root.", scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.references.RelativeLayoutReferencesDiagnose
-
-Authored path: `fullSite.references.RelativeLayoutReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 104.
-
-```reaction
-when Referencing.scan (part: "layout", source)
-where
-  Referencing._source (source) has (subject: rendering)
-  RenderTracking._active (rendering) has (subject: page)
-  Referencing._references (source) has (raw)
-  targetHasKind (kind: "relative", target: raw)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: "RELATIVE_LAYOUT_REFERENCE", message: "A layout reference must be site-absolute, external, or fragment-only.", scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.references.UnpublishedDocumentBodyReferencesDiagnose
-
-Authored path: `fullSite.references.UnpublishedDocumentBodyReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 105.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "resolved local body reference of source (source)" with (source) has (page, raw, target)
-  no Routing._address (owner: target)
-  DocumentParsing._document (subject: target)
-  Filing._file (file: target) has (root)
-  Filing._root (root) has (name: "content")
-  Filing._file (file: page) has (path: pagePath)
-  view "prospective URL for local reference (raw) from source path (sourcePath)" with (raw, sourcePath: pagePath) has (target: address)
-then
-  Diagnosing.report (code: "MISSING_OUTPUT_REFERENCE", message: "No generated route or output file matches this reference.", scope: "site-reference-checking", severity: "warning", source: address)
-```
-
-### fullSite.references.UnpublishedDocumentBodyReferencesHold
-
-Authored path: `fullSite.references.UnpublishedDocumentBodyReferencesHold`.
-- Covered by [Syncpress application composition](../design/application.md), line 106.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "resolved local body reference of source (source)" with (source) has (page, raw, reference, target)
-  no Routing._address (owner: target)
-  DocumentParsing._document (subject: target)
-  Filing._file (file: target) has (root)
-  Filing._root (root) has (name: "content")
-  Filing._file (file: page) has (path: pagePath)
-  view "prospective URL for local reference (raw) from source path (sourcePath)" with (raw, sourcePath: pagePath) has (value)
-then
-  Referencing.resolve (form: "address", reference, value)
-```
-
-### fullSite.references.UnretargetableClaimedBodyReferencesDiagnose
-
-Authored path: `fullSite.references.UnretargetableClaimedBodyReferencesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 107.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "resolved local body reference of source (source)" with (source) has (page, raw, target)
-  Routing._address (owner: target) has (address)
-  no view "retargeted reference from original (original) to replacement (replacement)" with (original: raw, replacement: address)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "This local reference cannot be safely retargeted.", scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.references.UnretargetableCopiedBodyAssetsDiagnose
-
-Authored path: `fullSite.references.UnretargetableCopiedBodyAssetsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 108.
-
-```reaction
-when Referencing.scan (part: "body", source)
-where
-  view "copyable body asset of source (source)" with (source) has (page, raw, sourcePath: assetPath)
-  view "address of output path (path)" with (path: assetPath) has (address)
-  no view "retargeted reference from original (original) to replacement (replacement)" with (original: raw, replacement: address)
-  Filing._file (file: page) has (path: pagePath)
-then
-  Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "This local reference cannot be safely retargeted.", scope: "page-rendering", severity: "error", source: pagePath)
-```
-
-### fullSite.render.BodyConversionFailuresDiagnose
-
-Authored path: `fullSite.render.BodyConversionFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 109.
-
-```reaction
-when refused Converting.convert (part: "body", subject: rendering, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._active (rendering) has (subject: page)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.BodyTemplateFailuresDiagnose
-
-Authored path: `fullSite.render.BodyTemplateFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 110.
-
-```reaction
-when Templating.attemptSource (subject: rendering, code: error, message: detail, status: "failed")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._active (rendering) has (subject: page)
-  Filing._file (file: page) has (path)
-  Templating._failureLocation (fallbackSource: path, subject: rendering) has (column, line, source)
-then
-  Diagnosing.report (code: error, column, line, message: detail, scope: "page-rendering", severity: "error", source)
-```
-
-### fullSite.render.BodyTemplateFailuresFailRendering
-
-Authored path: `fullSite.render.BodyTemplateFailuresFailRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 111.
-
-```reaction
-when Templating.attemptSource (subject: rendering, code: error, status: "failed")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._active (rendering)
-then
-  RenderTracking.fail (reason: error, rendering)
-```
-
-### fullSite.render.ClaimedRoutesBeginPageDependencies
-
-Authored path: `fullSite.render.ClaimedRoutesBeginPageDependencies`.
-- Covered by [Syncpress application composition](../design/application.md), line 112.
-
-```reaction
-when Routing.claim (owner: page)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-then
-  DependencyTracking.beginAttempt (subject: page)
-```
-
-### fullSite.render.CommittedPageOutputsSettleDependencies
-
-Authored path: `fullSite.render.CommittedPageOutputsSettleDependencies`.
-- Covered by [Syncpress application composition](../design/application.md), line 113.
-
-```reaction
-when Emitting.commitAttempt (attempt: emissionAttempt, producer: page)
-where
-  earlier, RenderTracking.completeLayout (rendering, subject: page, transitioned: true)
-  RenderTracking._latest (subject: page) has (dependencyAttempt, emissionAttempt, rendering, stage: "completed")
-then
-  DependencyTracking.settleAttempt (attempt: dependencyAttempt, subject: page)
-```
-
-### fullSite.render.ConvertedBodiesScan
-
-Authored path: `fullSite.render.ConvertedBodiesScan`.
-- Covered by [Syncpress application composition](../design/application.md), line 114.
-
-```reaction
-when Converting.convert (part: "body", subject: rendering, output)
-then
-  Referencing.scan (part: "body", subject: rendering, text: output)
-```
-
-### fullSite.render.EmptyBodyScansSettleRendering
-
-Authored path: `fullSite.render.EmptyBodyScansSettleRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 115.
-
-```reaction
-when Referencing.scan (part: "body", subject: rendering, completed: true)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-then
-  RenderTracking.completeBody (rendering)
-```
-
-### fullSite.render.EmptyLayoutScansSettleRendering
-
-Authored path: `fullSite.render.EmptyLayoutScansSettleRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 116.
-
-```reaction
-when Referencing.scan (part: "layout", subject: rendering, completed: true)
-where
-  RenderTracking._active (rendering)
-then
-  RenderTracking.completeLayout (rendering)
-```
-
-### fullSite.render.FailedRenderingsAbandonDependencies
-
-Authored path: `fullSite.render.FailedRenderingsAbandonDependencies`.
-- Covered by [Syncpress application composition](../design/application.md), line 117.
-
-```reaction
-when RenderTracking.fail (rendering, subject: page, transitioned: true)
-at the flow's settlement frontier
-where
-  RenderTracking._latest (subject: page) has (dependencyAttempt, rendering, stage: "failed")
-then
-  DependencyTracking.abandonAttempt (attempt: dependencyAttempt, subject: page)
-```
-
-### fullSite.render.FailedRenderingsAbortOutput
-
-Authored path: `fullSite.render.FailedRenderingsAbortOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 118.
-
-```reaction
-when RenderTracking.fail (rendering, subject: page, transitioned: true)
-at the flow's settlement frontier
-where
-  RenderTracking._latest (subject: page) has (emissionAttempt, rendering, stage: "failed")
-then
-  Emitting.abortAttempt (attempt: emissionAttempt, producer: page)
-```
-
-### fullSite.render.FilledBodiesConvert
-
-Authored path: `fullSite.render.FilledBodiesConvert`.
-- Covered by [Syncpress application composition](../design/application.md), line 119.
-
-```reaction
-when Templating.attemptSource (subject: rendering, output, status: "rendered")
-where
-  RenderTracking._active (rendering) has (profile: name)
-  Converting._profile (name) has (profile)
-then
-  Converting.convert (part: "body", profile, source: output, subject: rendering)
-```
-
-### fullSite.render.FilledBodiesTrackTemplates
-
-Authored path: `fullSite.render.FilledBodiesTrackTemplates`.
-- Covered by [Syncpress application composition](../design/application.md), line 120.
-
-```reaction
-when Templating.attemptSource (subject: rendering, filling, status: "rendered")
-where
-  RenderTracking._active (rendering) has (dependencyAttempt, subject: page)
-  Templating._tree (owner: filling) has (used)
-  Templating._template (name: used) has (template)
-then
-  DependencyTracking.recordDependency (attempt: dependencyAttempt, input: template, subject: page)
-```
-
-### fullSite.render.FinishedBodyAnswersSettleRendering
-
-Authored path: `fullSite.render.FinishedBodyAnswersSettleRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 121.
-
-```reaction
-when Referencing.resolve (completed: true, part: "body", subject: rendering)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-then
-  RenderTracking.completeBody (rendering)
-```
-
-### fullSite.render.FinishedLayoutAnswersSettleRendering
-
-Authored path: `fullSite.render.FinishedLayoutAnswersSettleRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 122.
-
-```reaction
-when Referencing.resolve (completed: true, part: "layout", subject: rendering)
-where
-  RenderTracking._active (rendering)
-then
-  RenderTracking.completeLayout (rendering)
-```
-
-### fullSite.render.IntendedPageOutputsCommit
-
-Authored path: `fullSite.render.IntendedPageOutputsCommit`.
-- Covered by [Syncpress application composition](../design/application.md), line 123.
-
-```reaction
-when Emitting.intend (attempt: emissionAttempt, producer: page)
-where
-  earlier, RenderTracking.completeLayout (rendering, subject: page, transitioned: true)
-  RenderTracking._latest (subject: page) has (emissionAttempt, rendering, stage: "completed")
-then
-  Emitting.commitAttempt (attempt: emissionAttempt, producer: page)
-```
-
-### fullSite.render.InvalidPageRenderingSelectionsAbandonDependencies
-
-Authored path: `fullSite.render.InvalidPageRenderingSelectionsAbandonDependencies`.
-- Covered by [Syncpress application composition](../design/application.md), line 124.
-
-```reaction
-when Emitting.beginAttempt (producer: page, attempt: emissionAttempt)
-where
-  earlier, DependencyTracking.beginAttempt (subject: page, attempt: dependencyAttempt)
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  Filing._file (file: page) has (path)
-  Layering._resolved (subject: page) has (values: data)
-  view "the invalid rendering selection for path (path) and data (data)" with (data, path)
-then
-  DependencyTracking.abandonAttempt (attempt: dependencyAttempt, subject: page)
-```
-
-### fullSite.render.InvalidPageRenderingSelectionsAbortOutput
-
-Authored path: `fullSite.render.InvalidPageRenderingSelectionsAbortOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 125.
-
-```reaction
-when Emitting.beginAttempt (producer: page, attempt: emissionAttempt)
-where
-  earlier, DependencyTracking.beginAttempt (subject: page)
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  Filing._file (file: page) has (path)
-  Layering._resolved (subject: page) has (values: data)
-  view "the invalid rendering selection for path (path) and data (data)" with (data, path)
-then
-  Emitting.abortAttempt (attempt: emissionAttempt, producer: page)
-```
-
-### fullSite.render.InvalidPageRenderingSelectionsDiagnose
-
-Authored path: `fullSite.render.InvalidPageRenderingSelectionsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 126.
-
-```reaction
-when Emitting.beginAttempt (producer: page, attempt: emissionAttempt)
-where
-  earlier, DependencyTracking.beginAttempt (subject: page)
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  Filing._file (file: page) has (path)
-  Layering._resolved (subject: page) has (values: data)
-  view "the invalid rendering selection for path (path) and data (data)" with (data, path) has (detail, error)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.LayoutTemplateFailuresDiagnose
-
-Authored path: `fullSite.render.LayoutTemplateFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 127.
-
-```reaction
-when Templating.attemptTemplate (channel: "page-rendering", subject: rendering, code: error, message: detail, status: "failed")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._active (rendering) has (subject: page)
-  Filing._file (file: page) has (path)
-  Templating._failureLocation (fallbackSource: path, subject: rendering) has (column, line, source)
-then
-  Diagnosing.report (code: error, column, line, message: detail, scope: "page-rendering", severity: "error", source)
-```
-
-### fullSite.render.LayoutTemplateFailuresFailRendering
-
-Authored path: `fullSite.render.LayoutTemplateFailuresFailRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 128.
-
-```reaction
-when Templating.attemptTemplate (channel: "page-rendering", subject: rendering, code: error, status: "failed")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._active (rendering)
-then
-  RenderTracking.fail (reason: error, rendering)
-```
-
-### fullSite.render.MissingRenderingProfilesDiagnose
-
-Authored path: `fullSite.render.MissingRenderingProfilesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 129.
-
-```reaction
-when Templating.attemptSource (subject: rendering, status: "rendered")
-where
-  RenderTracking._active (rendering) has (profile: name, subject: page)
-  no Converting._profile (name)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: "PROFILE_NOT_FOUND", message: "The selected body conversion profile is not defined.", scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.MissingRenderingTemplatesDiagnose
-
-Authored path: `fullSite.render.MissingRenderingTemplatesDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 130.
-
-```reaction
-when RenderTracking.completeBody (rendering, subject: page, transitioned: true)
-where
-  RenderTracking._active (rendering) has (template: name)
-  no Templating._template (name)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: "TEMPLATE_NOT_FOUND", message: "The selected page template is not defined.", scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.PageAssetEmissionFailuresDiagnose
-
-Authored path: `fullSite.render.PageAssetEmissionFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 131.
-
-```reaction
-when refused Emitting.intend (attempt: emissionAttempt, producer: page, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._latest (subject: page) has (emissionAttempt, rendering: pageRendering)
-  RenderTracking._active (rendering: pageRendering)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.PageDependenciesOpenEmission
-
-Authored path: `fullSite.render.PageDependenciesOpenEmission`.
-- Covered by [Syncpress application composition](../design/application.md), line 132.
-
-```reaction
-when DependencyTracking.beginAttempt (subject: page)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  Filing._file (file: page)
-then
-  Emitting.beginAttempt (producer: page)
-```
-
-### fullSite.render.PageEmissionFailuresDiagnose
-
-Authored path: `fullSite.render.PageEmissionFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 133.
-
-```reaction
-when refused Emitting.intend (attempt: emissionAttempt, producer: page, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._latest (subject: page) has (emissionAttempt, stage: "completed")
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.PageEmissionsBeginRendering
-
-Authored path: `fullSite.render.PageEmissionsBeginRendering`.
-- Covered by [Syncpress application composition](../design/application.md), line 134.
-
-```reaction
-when Emitting.beginAttempt (producer: page, attempt: emissionAttempt)
-where
-  earlier, DependencyTracking.beginAttempt (subject: page, attempt: dependencyAttempt)
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  DependencyTracking._attempt (subject: page) has (attempt: dependencyAttempt)
-  Filing._file (file: page) has (path)
-  Layering._resolved (subject: page) has (values: data)
-  pageRenderingSelectionHasValidity (data, path, valid: true)
-  profile is pageRenderingProfile (data, path)
-  template is pageRenderingTemplate (data, path)
-then
-  RenderTracking.begin (dependencyAttempt, emissionAttempt, path, profile, subject: page, template)
-```
-
-### fullSite.render.RenderedLayoutsScan
-
-Authored path: `fullSite.render.RenderedLayoutsScan`.
-- Covered by [Syncpress application composition](../design/application.md), line 135.
-
-```reaction
-when Templating.attemptTemplate (channel: "page-rendering", subject: rendering, output, status: "rendered")
-where
-  RenderTracking._active (rendering)
-then
-  Referencing.scan (part: "layout", subject: rendering, text: output)
-```
-
-### fullSite.render.RenderedLayoutsTrackTemplates
-
-Authored path: `fullSite.render.RenderedLayoutsTrackTemplates`.
-- Covered by [Syncpress application composition](../design/application.md), line 136.
-
-```reaction
-when Templating.attemptTemplate (channel: "page-rendering", subject: attempt, rendering, status: "rendered")
-where
-  RenderTracking._active (rendering: attempt) has (dependencyAttempt: attemptDependency, subject: page)
-  Templating._tree (owner: rendering) has (used)
-  Templating._template (name: used) has (template)
-then
-  DependencyTracking.recordDependency (attempt: attemptDependency, input: template, subject: page)
-```
-
-### fullSite.render.RenderingAttemptsRetractDiagnostics
-
-Authored path: `fullSite.render.RenderingAttemptsRetractDiagnostics`.
-- Covered by [Syncpress application composition](../design/application.md), line 137.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-where
-  Routing._claims () has (owner: page)
-  RenderTracking._latest (subject: page) has (stage: "started")
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.retractGroup (scope: "page-rendering", source: path)
-```
-
-### fullSite.render.RenderingBeginningsAbandonDependencies
-
-Authored path: `fullSite.render.RenderingBeginningsAbandonDependencies`.
-- Covered by [Syncpress application composition](../design/application.md), line 138.
-
-```reaction
-when refused RenderTracking.begin (dependencyAttempt, subject: page, error)
-where
-  earlier, DependencyTracking.beginAttempt (subject: page, attempt: dependencyAttempt)
-  DependencyTracking._attempt (subject: page) has (attempt: dependencyAttempt)
-then
-  DependencyTracking.abandonAttempt (attempt: dependencyAttempt, subject: page)
-```
-
-### fullSite.render.RenderingBeginningsAbortEmission
-
-Authored path: `fullSite.render.RenderingBeginningsAbortEmission`.
-- Covered by [Syncpress application composition](../design/application.md), line 139.
-
-```reaction
-when refused RenderTracking.begin (emissionAttempt, subject: page)
-where
-  earlier, Emitting.beginAttempt (producer: page, attempt: emissionAttempt)
-  Emitting._open (producer: page) has (attempt: emissionAttempt)
-then
-  Emitting.abortAttempt (attempt: emissionAttempt, producer: page)
-```
-
-### fullSite.render.RenderingBeginningsDiagnose
-
-Authored path: `fullSite.render.RenderingBeginningsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 140.
-
-```reaction
-when refused RenderTracking.begin (dependencyAttempt, emissionAttempt, subject: page, detail, error)
-where
-  DependencyTracking._attempt (subject: page) has (attempt: dependencyAttempt)
-  Emitting._open (producer: page) has (attempt: emissionAttempt)
-  Filing._file (file: page) has (path)
-then
-  Diagnosing.report (code: error, message: detail, scope: "page-rendering", severity: "error", source: path)
-```
-
-### fullSite.render.RenderingDiagnosticsFailActiveAttempts
-
-Authored path: `fullSite.render.RenderingDiagnosticsFailActiveAttempts`.
-- Covered by [Syncpress application composition](../design/application.md), line 141.
-
-```reaction
-when Diagnosing.report (code, scope: "page-rendering", severity: "error", source: path)
-where
-  Filing._named (name: "content") has (root)
-  Filing._under (prefix: "", root) has (file: page, path)
-  RenderTracking._latest (subject: page) has (rendering)
-  RenderTracking._active (rendering)
-then
-  RenderTracking.fail (reason: code, rendering)
-```
-
-### fullSite.render.RetractedRenderingAttemptsTrackSource
-
-Authored path: `fullSite.render.RetractedRenderingAttemptsTrackSource`.
-- Covered by [Syncpress application composition](../design/application.md), line 142.
-
-```reaction
-when Diagnosing.retractGroup (scope: "page-rendering", source: path)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  Routing._claims () has (owner: page)
-  RenderTracking._latest (subject: page) has (dependencyAttempt, stage: "started")
-  Filing._file (file: page) has (path)
-then
-  DependencyTracking.recordDependency (attempt: dependencyAttempt, input: page, subject: page)
-```
-
-### fullSite.render.SettledBodiesRenderOriginatedPages
-
-Authored path: `fullSite.render.SettledBodiesRenderOriginatedPages`.
-- Covered by [Syncpress application composition](../design/application.md), line 143.
-
-```reaction
-when RenderTracking.completeBody (rendering, subject: page, transitioned: true)
-where
-  Routing._address (owner: page) has (address)
-  view "absolute site URL of address (address)" with (address)
-  RenderTracking._active (rendering) has (template: name)
-  Templating._template (name) has (template)
-then
-  Templating.attemptTemplate (channel: "page-rendering", context: former "the originated completed render context of rendering (rendering)" with (rendering), subject: rendering, template, trusted: [["page", "content"], (wildcard: ["collections", "*", "*", "excerpt"])])
-```
-
-### fullSite.render.SettledBodiesRenderUnoriginatedPages
-
-Authored path: `fullSite.render.SettledBodiesRenderUnoriginatedPages`.
-- Covered by [Syncpress application composition](../design/application.md), line 144.
-
-```reaction
-when RenderTracking.completeBody (rendering, subject: page, transitioned: true)
-where
-  Routing._address (owner: page) has (address)
-  no view "absolute site URL of address (address)" with (address)
-  RenderTracking._active (rendering) has (template: name)
-  Templating._template (name) has (template)
-then
-  Templating.attemptTemplate (channel: "page-rendering", context: former "the unoriginated completed render context of rendering (rendering)" with (rendering), subject: rendering, template, trusted: [["page", "content"], (wildcard: ["collections", "*", "*", "excerpt"])])
-```
-
-### fullSite.render.SettledLayoutsStagePageOutput
-
-Authored path: `fullSite.render.SettledLayoutsStagePageOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 145.
-
-```reaction
-when RenderTracking.completeLayout (rendering, subject: page, transitioned: true)
-where
-  RenderTracking._latest (subject: page) has (emissionAttempt, rendering, stage: "completed")
-  Referencing._finished (part: "layout", subject: rendering) has (text)
-  Routing._address (owner: page) has (address)
-  view "output path of address (address)" with (address) has (path)
-then
-  Emitting.intend (attempt: emissionAttempt, content: text, medium: "text/html", path, producer: page)
-```
-
-### fullSite.render.TrackedRenderingSourcesFillBodies:originated
-
-Authored path: `fullSite.render.TrackedRenderingSourcesFillBodies`.
-- Covered by [Syncpress application composition](../design/application.md), line 146.
-
-```reaction
-when DependencyTracking.recordDependency (attempt: dependencyAttempt, input: page, subject: page)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._latest (subject: page) has (dependencyAttempt, rendering, stage: "started")
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (path, root)
-  DocumentParsing._document (subject: page) has (body, bodyLine)
-  Routing._address (owner: page) has (address)
-  view "absolute site URL of address (address)" with (address)
-then
-  Templating.attemptSource (context: former "the originated render context of rendering (rendering)" with (rendering), source: body, sourceLine: bodyLine, sourceName: path, subject: rendering, trusted: [(wildcard: ["collections", "*", "*", "excerpt"])])
-```
-
-### fullSite.render.TrackedRenderingSourcesFillBodies:unoriginated
-
-Authored path: `fullSite.render.TrackedRenderingSourcesFillBodies`.
-- Covered by [Syncpress application composition](../design/application.md), line 146.
-
-```reaction
-when DependencyTracking.recordDependency (attempt: dependencyAttempt, input: page, subject: page)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "render", transitioned: true)
-  RenderTracking._latest (subject: page) has (dependencyAttempt, rendering, stage: "started")
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (path, root)
-  DocumentParsing._document (subject: page) has (body, bodyLine)
-  Routing._address (owner: page) has (address)
-  no view "absolute site URL of address (address)" with (address)
-then
-  Templating.attemptSource (context: former "the unoriginated render context of rendering (rendering)" with (rendering), source: body, sourceLine: bodyLine, sourceName: path, subject: rendering, trusted: [(wildcard: ["collections", "*", "*", "excerpt"])])
-```
-
-### fullSite.routes.DerivedRoutesClaim
-
-Authored path: `fullSite.routes.DerivedRoutesClaim`.
-- Covered by [Syncpress application composition](../design/application.md), line 147.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-where
-  DocumentParsing._all () has (subject: page)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (path, root)
-  Layering._flag (otherwise: true, path: ["build", "publish"], subject: page) has (value: true)
-  no Layering._value (path: ["build", "route"], subject: page)
-  view "derived address of path (path)" with (path) has (address)
-then
-  Routing.claim (address, owner: page)
-```
-
-### fullSite.routes.ExplicitRoutesClaim
-
-Authored path: `fullSite.routes.ExplicitRoutesClaim`.
-- Covered by [Syncpress application composition](../design/application.md), line 148.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-where
-  DocumentParsing._all () has (subject: page)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (root)
-  Layering._flag (otherwise: true, path: ["build", "publish"], subject: page) has (value: true)
-  Layering._value (path: ["build", "route"], subject: page) has (value: address)
-then
-  Routing.claim (address, owner: page)
-```
-
-### fullSite.routes.InvalidRouteClaimsDiagnose
-
-Authored path: `fullSite.routes.InvalidRouteClaimsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 149.
-
-```reaction
-when refused Routing.claim (owner: page, detail, error: "INVALID_ADDRESS")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (path, root)
-then
-  Diagnosing.report (code: "INVALID_ADDRESS", message: detail, severity: "error", source: path)
-```
-
-### fullSite.routes.RouteCollisionsReport
-
-Authored path: `fullSite.routes.RouteCollisionsReport`.
-- Covered by [Syncpress application composition](../design/application.md), line 150.
-
-```reaction
-when refused Routing.claim (owner: page, error: "ADDRESS_TAKEN")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (path, root)
-then
-  Diagnosing.report (code: "ROUTE_COLLISION", message: "Two pages claim one address.", severity: "error", source: path)
-```
-
-### fullSite.routes.UnpublishedRoutesRelease
-
-Authored path: `fullSite.routes.UnpublishedRoutesRelease`.
-- Covered by [Syncpress application composition](../design/application.md), line 151.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "route", transitioned: true)
-where
-  DocumentParsing._all () has (subject: page)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: page) has (root)
-  Layering._flag (otherwise: true, path: ["build", "publish"], subject: page) has (value: false)
-  Routing._address (owner: page)
-then
-  Routing.release (owner: page)
-```
-
-### fullSite.serving.CloseSiteServer
-
-Authored path: `fullSite.serving.CloseSiteServer`.
-- Covered by [Syncpress application composition](../design/application.md), line 152.
-- Covered by [Syncpress application composition](../design/application.md), line 247.
-
-```reaction
-when RequestBoundary.request (path: "/serve/close", requestId, server)
-then
-  Serving.close (server)
-```
-
-### fullSite.serving.CloseSiteServer#2
-
-Authored path: `fullSite.serving.CloseSiteServer`.
-- Covered by [Syncpress application composition](../design/application.md), line 152.
-- Covered by [Syncpress application composition](../design/application.md), line 247.
-
-```reaction
-when Serving.close (server), asked by fullSite.serving.CloseSiteServer
-where
-  earlier, RequestBoundary.request (path: "/serve/close", requestId, server)
-then
-  RequestBoundary.respond (requestId)
-```
-
-### fullSite.serving.OpenSiteServer
-
-Authored path: `fullSite.serving.OpenSiteServer`.
-- Covered by [Syncpress application composition](../design/application.md), line 153.
-- Covered by [Syncpress application composition](../design/application.md), line 248.
-
-```reaction
-when RequestBoundary.request (host, path: "/serve/open", port, requestId)
-then
-  Serving.open (host, port)
-```
-
-### fullSite.serving.OpenSiteServer#2
-
-Authored path: `fullSite.serving.OpenSiteServer`.
-- Covered by [Syncpress application composition](../design/application.md), line 153.
-- Covered by [Syncpress application composition](../design/application.md), line 248.
-
-```reaction
-when Serving.open (host, port, result.port: bound, server), asked by fullSite.serving.OpenSiteServer
-where
-  earlier, RequestBoundary.request (host, path: "/serve/open", port, requestId)
-then
-  RequestBoundary.respond (host, port: bound, requestId, server)
-```
-
-### fullSite.serving.PublishSiteOutput
-
-Authored path: `fullSite.serving.PublishSiteOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 154.
-- Covered by [Syncpress application composition](../design/application.md), line 249.
-
-```reaction
-when RequestBoundary.request (directory, path: "/serve/publish", requestId, server)
-then
-  Serving.serveDirectory (directory, server)
-```
-
-### fullSite.serving.PublishSiteOutput#2
-
-Authored path: `fullSite.serving.PublishSiteOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 154.
-- Covered by [Syncpress application composition](../design/application.md), line 249.
-
-```reaction
-when Serving.serveDirectory (directory, server, readers), asked by fullSite.serving.PublishSiteOutput
-where
-  earlier, RequestBoundary.request (directory, path: "/serve/publish", requestId, server)
-then
-  RequestBoundary.respond (readers, requestId)
-```
-
-### fullSite.settings.AssessedConfigurationProblemsDiagnose
-
-Authored path: `fullSite.settings.AssessedConfigurationProblemsDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 155.
-
-```reaction
-when refused Governing.assess (error: "INVALID_CONFIGURATION")
-where
-  Governing._problems () has (code, column, line, message)
-then
-  Diagnosing.report (code, column, line, message, scope: "configuration-assessment", severity: "error", source: "site.yaml")
-```
-
-### fullSite.settings.ConfigurationAssessmentRetractsDiagnostics
-
-Authored path: `fullSite.settings.ConfigurationAssessmentRetractsDiagnostics`.
-- Covered by [Syncpress application composition](../design/application.md), line 156.
-
-```reaction
-when requested Governing.assess ()
-then
-  Diagnosing.retractGroup (scope: "configuration-assessment", source: "site.yaml")
-```
-
-### fullSite.settings.SettingsCollectionDeclarationFailuresDiagnose
-
-Authored path: `fullSite.settings.SettingsCollectionDeclarationFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 157.
-
-```reaction
-when refused Cataloging.declare (detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-then
-  Diagnosing.report (code: error, message: detail, scope: "configuration-settings", severity: "error", source: "site.yaml")
-```
-
-### fullSite.settings.SettingsDeclareCatalogs
-
-Authored path: `fullSite.settings.SettingsDeclareCatalogs`.
-- Covered by [Syncpress application composition](../design/application.md), line 158.
-
-```reaction
-when Cataloging.reset ()
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-  Governing._collections () has (condition, direction, match, name, sort)
-then
-  Cataloging.declare (condition, direction, name, selector: match, sort)
-```
-
-### fullSite.settings.SettingsDeclareMarkdownProfile
-
-Authored path: `fullSite.settings.SettingsDeclareMarkdownProfile`.
-- Covered by [Syncpress application composition](../design/application.md), line 159.
-
-```reaction
-when Diagnosing.retractGroup (scope: "configuration-settings", source: "site.yaml")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-  Governing._markdown () has (extensions, headingIds, raw, separator)
-then
-  Converting.declareProfile (extensions, headingIds, kind: "markdown", name: "markdown", raw, separator)
-```
-
-### fullSite.settings.SettingsDeclareVerbatimProfile
-
-Authored path: `fullSite.settings.SettingsDeclareVerbatimProfile`.
-- Covered by [Syncpress application composition](../design/application.md), line 160.
-
-```reaction
-when Diagnosing.retractGroup (scope: "configuration-settings", source: "site.yaml")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-  Governing._markdown () has (separator)
-then
-  Converting.declareProfile (extensions: [], headingIds: false, kind: "verbatim", name: "verbatim", raw: true, separator)
-```
-
-### fullSite.settings.SettingsMarkdownProfileFailuresDiagnose
-
-Authored path: `fullSite.settings.SettingsMarkdownProfileFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 161.
-
-```reaction
-when refused Converting.declareProfile (extensions, headingIds, kind: "markdown", name: "markdown", raw, separator, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-  Governing._markdown () has (extensions, headingIds, raw, separator)
-then
-  Diagnosing.report (code: error, message: detail, scope: "configuration-settings", severity: "error", source: "site.yaml")
-```
-
-### fullSite.settings.SettingsPhaseRetractsDiagnostics
-
-Authored path: `fullSite.settings.SettingsPhaseRetractsDiagnostics`.
-- Covered by [Syncpress application composition](../design/application.md), line 162.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-then
-  Diagnosing.retractGroup (scope: "configuration-settings", source: "site.yaml")
-```
-
-### fullSite.settings.SettingsResetCatalogs
-
-Authored path: `fullSite.settings.SettingsResetCatalogs`.
-- Covered by [Syncpress application composition](../design/application.md), line 163.
-
-```reaction
-when Diagnosing.retractGroup (scope: "configuration-settings", source: "site.yaml")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-then
-  Cataloging.reset ()
-```
-
-### fullSite.settings.SettingsVerbatimProfileFailuresDiagnose
-
-Authored path: `fullSite.settings.SettingsVerbatimProfileFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 164.
-
-```reaction
-when refused Converting.declareProfile (extensions: [], headingIds: false, kind: "verbatim", name: "verbatim", raw: true, separator, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-  Governing._markdown () has (separator)
-then
-  Diagnosing.report (code: error, message: detail, scope: "configuration-settings", severity: "error", source: "site.yaml")
-```
-
-### fullSite.sources.ClearedContentGetsAttributes
-
-Authored path: `fullSite.sources.ClearedContentGetsAttributes`.
-- Covered by [Syncpress application composition](../design/application.md), line 165.
-
-```reaction
-when Layering.clear (subject)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: subject) has (root)
-  DocumentParsing._document (subject) has (attributes)
-then
-  Layering.contribute (rank: 9007199254740991, subject, values: attributes)
-```
-
-### fullSite.sources.ClearedContentGetsDefaults
-
-Authored path: `fullSite.sources.ClearedContentGetsDefaults`.
-- Covered by [Syncpress application composition](../design/application.md), line 166.
-
-```reaction
-when Layering.clear (subject)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-  Filing._named (name: "content") has (root: content)
-  Filing._file (file: subject) has (path, root: content)
-  Governing._defaults () has (index, text, values)
-  patternHasResult (matched: true, path, pattern: text)
-then
-  Layering.contribute (rank: index, subject, values)
-```
-
-### fullSite.sources.ContentDocumentsParse
-
-Authored path: `fullSite.sources.ContentDocumentsParse`.
-- Covered by [Syncpress application composition](../design/application.md), line 167.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-where
-  view "content document file" has (file, text)
-then
-  DocumentParsing.parseDocument (subject: file, text)
-```
-
-### fullSite.sources.DocumentParseFailuresDiagnose
-
-Authored path: `fullSite.sources.DocumentParseFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 168.
-
-```reaction
-when refused DocumentParsing.parseDocument (subject: file, detail, error: "MALFORMED_ATTRIBUTES")
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-  Filing._named (name: "content") has (root)
-  Filing._file (file) has (path, root)
-then
-  Diagnosing.report (code: "MALFORMED_ATTRIBUTES", message: detail, severity: "error", source: path)
-```
-
-### fullSite.sources.ParsedContentClearsLayers
-
-Authored path: `fullSite.sources.ParsedContentClearsLayers`.
-- Covered by [Syncpress application composition](../design/application.md), line 169.
-
-```reaction
-when DocumentParsing.parseDocument (subject)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-  Filing._named (name: "content") has (root)
-  Filing._file (file: subject) has (root)
-then
-  Layering.clear (subject)
-```
-
-### fullSite.sources.PublicFilesIntendOutput
-
-Authored path: `fullSite.sources.PublicFilesIntendOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 170.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-where
-  Filing._named (name: "public") has (root)
-  Filing._under (prefix: "", root) has (file, path)
-  Filing._file (file) has (content)
-then
-  Emitting.intend (content, medium: "application/octet-stream", path, producer: file)
-```
-
-### fullSite.sources.TemplateDefinitionFailuresDiagnose
-
-Authored path: `fullSite.sources.TemplateDefinitionFailuresDiagnose`.
-- Covered by [Syncpress application composition](../design/application.md), line 171.
-
-```reaction
-when refused Templating.register (name: path, origin: file, source: text, detail, error)
-where
-  earlier, Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-  Filing._named (name: "templates") has (root)
-  Filing._under (prefix: "", root) has (file, path)
-  Filing._text (file) has (text)
-then
-  Diagnosing.report (code: error, message: detail, severity: "error", source: path)
-```
-
-### fullSite.sources.TemplatesDefine
-
-Authored path: `fullSite.sources.TemplatesDefine`.
-- Covered by [Syncpress application composition](../design/application.md), line 172.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "read", transitioned: true)
-where
-  Filing._named (name: "templates") has (root)
-  Filing._under (prefix: "", root) has (file, path)
-  Filing._text (file) has (text)
-then
-  Templating.register (name: path, origin: file, source: text)
-```
-
-### fullSite.staging.AdmittedConfigurationIsLoaded
-
-Authored path: `fullSite.staging.AdmittedConfigurationIsLoaded`.
-- Covered by [Syncpress application composition](../design/application.md), line 173.
-
-```reaction
-when Locating.inspectLocation (name: "settings", path, status: "admitted")
-then
-  Filing.replaceTreeFromFile (name: "project", path: "site.yaml", source: path)
-```
-
-### fullSite.staging.AdmittedSourceRootsAreLoaded
-
-Authored path: `fullSite.staging.AdmittedSourceRootsAreLoaded`.
-- Covered by [Syncpress application composition](../design/application.md), line 174.
-
-```reaction
-when Locating.inspectLocation (name: root, path: directory, contained: true, real, resolved: true, status: "admitted")
-where
-  Governing._sources () has (name: root, path: directory)
-then
-  Filing.replaceTreeFromDirectory (directory: real, name: root)
-```
-
-### fullSite.staging.BegunSiteBuildDeliveriesRetractStagingDiagnostics
-
-Authored path: `fullSite.staging.BegunSiteBuildDeliveriesRetractStagingDiagnostics`.
-- Covered by [Syncpress application composition](../design/application.md), line 175.
-
-```reaction
-when DeliveryArbitration.beginDelivery (task: job)
-where
-  earlier, Phasing.start (job, name: "site-build", phase: "locate")
-then
-  Diagnosing.retractGroup (scope: "project-staging", source: "site.yaml")
-```
-
-### fullSite.staging.ConfiguredOutputDirectsPublication
-
-Authored path: `fullSite.staging.ConfiguredOutputDirectsPublication`.
-- Covered by [Syncpress application composition](../design/application.md), line 176.
-
-```reaction
-when Locating.inspectLocation (name: "output", path: directory, contained: true, real, resolved: true, status: "admitted")
-where
-  view "the publication transaction prefix of destination (destination)" with (destination: real) has (prefix)
-then
-  Emitting.configureDestination (destination: real, prefix)
-```
-
-### fullSite.staging.DestinationDirectsPublication
-
-Authored path: `fullSite.staging.DestinationDirectsPublication`.
-- Covered by [Syncpress application composition](../design/application.md), line 177.
-
-```reaction
-when Locating.inspectLocation (name: "destination", path: directory, real, status: "admitted")
-where
-  view "the publication transaction prefix of destination (destination)" with (destination: real) has (prefix)
-then
-  Emitting.configureDestination (destination: real, prefix)
-```
-
-### fullSite.staging.EscapingConfiguredOutputDiagnoses
-
-Authored path: `fullSite.staging.EscapingConfiguredOutputDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 178.
-
-```reaction
-when Locating.inspectLocation (name: "output", path: directory, place: admitted, status: "admitted")
-where
-  no Locating._place (place: admitted) has (contained: true, resolved: true)
-then
-  Diagnosing.report (code: "OUTPUT_OUTSIDE_SITE", message: "Configured paths.output must stay inside the site directory after resolving symbolic links.", scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.EscapingContentRootDiagnoses
-
-Authored path: `fullSite.staging.EscapingContentRootDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 179.
-
-```reaction
-when Locating.inspectLocation (name: "content", path: directory, place: admitted, status: "admitted")
-where
-  no Locating._place (place: admitted) has (contained: true, resolved: true)
-then
-  Diagnosing.report (code: "SOURCE_OUTSIDE_SITE", message: "Configured paths.content must stay inside the site directory after resolving symbolic links.", scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.EscapingPublicRootDiagnoses
-
-Authored path: `fullSite.staging.EscapingPublicRootDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 180.
-
-```reaction
-when Locating.inspectLocation (name: "public", path: directory, place: admitted, status: "admitted")
-where
-  no Locating._place (place: admitted) has (contained: true, resolved: true)
-then
-  Diagnosing.report (code: "SOURCE_OUTSIDE_SITE", message: "Configured paths.public must stay inside the site directory after resolving symbolic links.", scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.EscapingTemplateRootDiagnoses
-
-Authored path: `fullSite.staging.EscapingTemplateRootDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 181.
-
-```reaction
-when Locating.inspectLocation (name: "templates", path: directory, place: admitted, status: "admitted")
-where
-  no Locating._place (place: admitted) has (contained: true, resolved: true)
-then
-  Diagnosing.report (code: "SOURCE_OUTSIDE_SITE", message: "Configured paths.templates must stay inside the site directory after resolving symbolic links.", scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.GroundedSiteAdmitsConfiguration
-
-Authored path: `fullSite.staging.GroundedSiteAdmitsConfiguration`.
-- Covered by [Syncpress application composition](../design/application.md), line 182.
-
-```reaction
-when Locating.establishBase (status: "grounded")
-then
-  Locating.inspectLocation (name: "settings", path: "site.yaml")
-```
-
-### fullSite.staging.LoadedConfigurationIsAssessed
-
-Authored path: `fullSite.staging.LoadedConfigurationIsAssessed`.
-- Covered by [Syncpress application composition](../design/application.md), line 183.
-
-```reaction
-when Filing.replaceTreeFromFile (name: "project", path: "site.yaml", file, root, status: "loaded")
-where
-  Filing._named (name: "project") has (root)
-  Filing._text (file) has (text)
-then
-  Governing.assess (source: text)
-```
-
-### fullSite.staging.LocateGroundsSiteDirectory
-
-Authored path: `fullSite.staging.LocateGroundsSiteDirectory`.
-- Covered by [Syncpress application composition](../design/application.md), line 184.
-
-```reaction
-when Diagnosing.retractGroup (scope: "project-staging", source: "site.yaml")
-where
-  earlier, Phasing.start (name: "site-build", phase: "locate")
-  Locating._requested (name: "site") has (path)
-then
-  Locating.establishBase (path)
-```
-
-### fullSite.staging.OutputOverlappingConfigurationDiagnoses
-
-Authored path: `fullSite.staging.OutputOverlappingConfigurationDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 185.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-where
-  view "the publication place" has (place: publication)
-  Locating._named (name: "settings") has (place: settings)
-  Locating._overlapping (other: settings, place: publication) has (overlapping: true)
-then
-  Diagnosing.report (code: "OUTPUT_OVERLAPS_CONFIGURATION", message: "The output directory must not contain the site configuration.", scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.OutputOverlappingSourceRootDiagnoses
-
-Authored path: `fullSite.staging.OutputOverlappingSourceRootDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 186.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "settings", transitioned: true)
-where
-  view "the publication place" has (place: publication)
-  Governing._sources () has (name: root)
-  Locating._named (name: root) has (place: source)
-  Locating._overlapping (other: source, place: publication) has (overlapping: true)
-then
-  Diagnosing.report (code: "OUTPUT_OVERLAPS_SOURCE", message: "The output directory must not overlap a configured source directory.", scope: "project-staging", severity: "error", source: root)
-```
-
-### fullSite.staging.StageAdmitsConfiguredOutput
-
-Authored path: `fullSite.staging.StageAdmitsConfiguredOutput`.
-- Covered by [Syncpress application composition](../design/application.md), line 187.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "stage", transitioned: true)
-where
-  Governing._paths () has (output: directory)
-  no Locating._requested (name: "destination")
-then
-  Locating.inspectLocation (name: "output", path: directory)
-```
-
-### fullSite.staging.StageAdmitsRequestedDestination
-
-Authored path: `fullSite.staging.StageAdmitsRequestedDestination`.
-- Covered by [Syncpress application composition](../design/application.md), line 188.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "stage", transitioned: true)
-where
-  Locating._requested (name: "destination") has (path: directory)
-then
-  Locating.inspectLocation (name: "destination", path: directory)
-```
-
-### fullSite.staging.StageAdmitsSourceRoots
-
-Authored path: `fullSite.staging.StageAdmitsSourceRoots`.
-- Covered by [Syncpress application composition](../design/application.md), line 189.
-
-```reaction
-when Phasing.completePhase (name: "site-build", phase: "stage", transitioned: true)
-where
-  Governing._sources () has (name: root, path: directory)
-then
-  Locating.inspectLocation (name: root, path: directory)
-```
-
-### fullSite.staging.StartedSiteBuildsBeginAggregateDelivery
-
-Authored path: `fullSite.staging.StartedSiteBuildsBeginAggregateDelivery`.
-- Covered by [Syncpress application composition](../design/application.md), line 190.
-
-```reaction
-when Phasing.start (job, name: "site-build", phase: "locate")
-then
-  DeliveryArbitration.beginDelivery (task: job)
-```
-
-### fullSite.staging.UndecodableConfigurationDiagnoses
-
-Authored path: `fullSite.staging.UndecodableConfigurationDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 191.
-
-```reaction
-when Filing.replaceTreeFromFile (name: "project", path: "site.yaml", file, root, status: "loaded")
-where
-  Filing._named (name: "project") has (root)
-  no Filing._text (file)
-then
-  Diagnosing.report (code: "INVALID_TEXT", message: "The site configuration must be UTF-8 text.", scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.UndirectablePublicationDiagnoses
-
-Authored path: `fullSite.staging.UndirectablePublicationDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 192.
-
-```reaction
-when refused Emitting.configureDestination (destination, detail, error)
-then
-  Diagnosing.report (code: error, message: detail, scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.UngroundableSiteDirectoryDiagnoses
-
-Authored path: `fullSite.staging.UngroundableSiteDirectoryDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 193.
-
-```reaction
-when Locating.establishBase (path, code, detail, status: "problem")
-then
-  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.UnloadableSourceRootDiagnoses
-
-Authored path: `fullSite.staging.UnloadableSourceRootDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 194.
-
-```reaction
-when Filing.replaceTreeFromDirectory (name: root, code, detail, status: "problem")
-then
-  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: root)
-```
-
-### fullSite.staging.UnreadableConfigurationDiagnoses
-
-Authored path: `fullSite.staging.UnreadableConfigurationDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 195.
-
-```reaction
-when Filing.replaceTreeFromFile (name: "project", path: "site.yaml", code, detail, status: "problem")
-then
-  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.staging.UnresolvableLocationDiagnoses
-
-Authored path: `fullSite.staging.UnresolvableLocationDiagnoses`.
-- Covered by [Syncpress application composition](../design/application.md), line 196.
-
-```reaction
-when Locating.inspectLocation (name, path, code, detail, status: "problem")
-then
-  Diagnosing.report (code, message: detail, scope: "project-staging", severity: "error", source: "site.yaml")
-```
-
-### fullSite.watching.AttendSiteWatch
-
-Authored path: `fullSite.watching.AttendSiteWatch`.
-- Covered by [Syncpress application composition](../design/application.md), line 197.
-- Covered by [Syncpress application composition](../design/application.md), line 250.
+### fullSite.sessions.AttendSiteWatch
+
+Authored path: `fullSite.sessions.AttendSiteWatch`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 27.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 35.
 
 ```reaction
 when RequestBoundary.request (path: "/watch/attend", requestId, watch, within)
@@ -5012,25 +5535,51 @@ then
   Watching.waitForChange (watch, within)
 ```
 
-### fullSite.watching.AttendSiteWatch#2
+### fullSite.sessions.AttendSiteWatch#2
 
-Authored path: `fullSite.watching.AttendSiteWatch`.
-- Covered by [Syncpress application composition](../design/application.md), line 197.
-- Covered by [Syncpress application composition](../design/application.md), line 250.
+Authored path: `fullSite.sessions.AttendSiteWatch`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 27.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 35.
 
 ```reaction
-when Watching.waitForChange (watch, within, changed, watching), asked by fullSite.watching.AttendSiteWatch
+when Watching.waitForChange (watch, within, changed, watching), asked by fullSite.sessions.AttendSiteWatch
 where
   earlier, RequestBoundary.request (path: "/watch/attend", requestId, watch, within)
 then
   RequestBoundary.respond (changed, requestId, watching)
 ```
 
-### fullSite.watching.CloseSiteWatch
+### fullSite.sessions.CloseSiteServer
 
-Authored path: `fullSite.watching.CloseSiteWatch`.
-- Covered by [Syncpress application composition](../design/application.md), line 198.
-- Covered by [Syncpress application composition](../design/application.md), line 251.
+Authored path: `fullSite.sessions.CloseSiteServer`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 101.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 107.
+
+```reaction
+when RequestBoundary.request (path: "/serve/close", requestId, server)
+then
+  Serving.close (server)
+```
+
+### fullSite.sessions.CloseSiteServer#2
+
+Authored path: `fullSite.sessions.CloseSiteServer`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 101.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 107.
+
+```reaction
+when Serving.close (server), asked by fullSite.sessions.CloseSiteServer
+where
+  earlier, RequestBoundary.request (path: "/serve/close", requestId, server)
+then
+  RequestBoundary.respond (requestId)
+```
+
+### fullSite.sessions.CloseSiteWatch
+
+Authored path: `fullSite.sessions.CloseSiteWatch`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 30.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 36.
 
 ```reaction
 when RequestBoundary.request (path: "/watch/close", requestId, watch)
@@ -5038,47 +5587,599 @@ then
   Watching.close (watch)
 ```
 
-### fullSite.watching.CloseSiteWatch#2
+### fullSite.sessions.CloseSiteWatch#2
 
-Authored path: `fullSite.watching.CloseSiteWatch`.
-- Covered by [Syncpress application composition](../design/application.md), line 198.
-- Covered by [Syncpress application composition](../design/application.md), line 251.
+Authored path: `fullSite.sessions.CloseSiteWatch`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 30.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 36.
 
 ```reaction
-when Watching.close (watch), asked by fullSite.watching.CloseSiteWatch
+when Watching.close (watch), asked by fullSite.sessions.CloseSiteWatch
 where
   earlier, RequestBoundary.request (path: "/watch/close", requestId, watch)
 then
   RequestBoundary.respond (requestId)
 ```
 
-### fullSite.watching.OpenSiteWatch
+### fullSite.sessions.HoldUntilStopped
 
-Authored path: `fullSite.watching.OpenSiteWatch`.
-- Covered by [Syncpress application composition](../design/application.md), line 199.
-- Covered by [Syncpress application composition](../design/application.md), line 252.
+Authored path: `fullSite.sessions.HoldUntilStopped`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 164.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 174.
+
+```reaction
+when RequestBoundary.request (path: "/cli/hold", requestId)
+then
+  Holding.awaitStop ()
+```
+
+### fullSite.sessions.HoldUntilStopped#2
+
+Authored path: `fullSite.sessions.HoldUntilStopped`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 164.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 174.
+
+```reaction
+when Holding.awaitStop (reason), asked by fullSite.sessions.HoldUntilStopped
+where
+  earlier, RequestBoundary.request (path: "/cli/hold", requestId)
+then
+  RequestBoundary.respond (reason, requestId)
+```
+
+### fullSite.sessions.InterpretCommandLine
+
+Authored path: `fullSite.sessions.InterpretCommandLine`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 146.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 170.
+
+```reaction
+when RequestBoundary.request (arguments: supplied, path: "/cli/interpret", requestId)
+then
+  Commanding.captureArguments (arguments: supplied)
+```
+
+### fullSite.sessions.InterpretCommandLine:invalid#2
+
+Authored path: `fullSite.sessions.InterpretCommandLine`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 146.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 170.
+
+```reaction
+when Commanding.captureArguments (arguments: supplied, words), asked by fullSite.sessions.InterpretCommandLine
+where
+  no view "the Syncpress command represented by words (words)" with (words)
+  earlier, RequestBoundary.request (arguments: supplied, path: "/cli/interpret", requestId)
+then
+  RequestBoundary.respond (error: "INVALID_USAGE", requestId)
+```
+
+### fullSite.sessions.InterpretCommandLine:recognized#2
+
+Authored path: `fullSite.sessions.InterpretCommandLine`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 146.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 170.
+
+```reaction
+when Commanding.captureArguments (arguments: supplied, words), asked by fullSite.sessions.InterpretCommandLine
+where
+  view "the Syncpress command represented by words (words)" with (words)
+  earlier, RequestBoundary.request (arguments: supplied, path: "/cli/interpret", requestId)
+then
+  RequestBoundary.respond (requestId, words)
+```
+
+### fullSite.sessions.OpenSiteServer:loopback
+
+Authored path: `fullSite.sessions.OpenSiteServer`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 83.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 105.
+
+```reaction
+when RequestBoundary.request (host, path: "/serve/open", port, requestId)
+where
+  admitted is isLoopbackHost (host)
+  admitted is among [true]
+  bindHost is normalizeLoopbackHost (host)
+then
+  Serving.open (host: bindHost, port)
+```
+
+### fullSite.sessions.OpenSiteServer:loopback#2
+
+Authored path: `fullSite.sessions.OpenSiteServer`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 83.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 105.
+
+```reaction
+when Serving.open (host: bindHost, port, result.host: boundHost, result.port: boundPort, server), asked by fullSite.sessions.OpenSiteServer:loopback
+where
+  earlier, RequestBoundary.request (host, path: "/serve/open", port, requestId)
+then
+  RequestBoundary.respond (host: boundHost, port: boundPort, requestId, server)
+```
+
+### fullSite.sessions.OpenSiteServer:non-loopback
+
+Authored path: `fullSite.sessions.OpenSiteServer`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 83.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 105.
+
+```reaction
+when RequestBoundary.request (host, path: "/serve/open", port, requestId)
+where
+  admitted is isLoopbackHost (host)
+  admitted is among [false]
+then
+  RequestBoundary.respond (error: "NON_LOOPBACK_HOST", requestId)
+```
+
+### fullSite.sessions.OpenSiteWatch
+
+Authored path: `fullSite.sessions.OpenSiteWatch`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 18.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 34.
 
 ```reaction
 when RequestBoundary.request (directory, output, path: "/watch/open", requestId, settling)
 where
-  isTextValue (value: output)
-  view "the publication transaction prefix of destination (destination)" with (destination: output) has (prefix)
+  prefix is publicationTransactionPrefix (destination: output)
 then
   Watching.open (directory, excluded: output, prefix, settling)
 ```
 
-### fullSite.watching.OpenSiteWatch#2
+### fullSite.sessions.OpenSiteWatch#2
 
-Authored path: `fullSite.watching.OpenSiteWatch`.
-- Covered by [Syncpress application composition](../design/application.md), line 199.
-- Covered by [Syncpress application composition](../design/application.md), line 252.
+Authored path: `fullSite.sessions.OpenSiteWatch`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 18.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 34.
 
 ```reaction
-when Watching.open (directory, excluded: output, prefix, settling, watch), asked by fullSite.watching.OpenSiteWatch
+when Watching.open (directory, excluded: output, prefix, settling, watch), asked by fullSite.sessions.OpenSiteWatch
 where
   earlier, RequestBoundary.request (directory, output, path: "/watch/open", requestId, settling)
 then
   RequestBoundary.respond (requestId, watch)
+```
+
+### fullSite.sessions.PublishSiteOutput
+
+Authored path: `fullSite.sessions.PublishSiteOutput`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 97.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 106.
+
+```reaction
+when RequestBoundary.request (directory, path: "/serve/publish", requestId, server)
+then
+  Serving.serveDirectory (directory, server)
+```
+
+### fullSite.sessions.PublishSiteOutput#2
+
+Authored path: `fullSite.sessions.PublishSiteOutput`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 97.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 106.
+
+```reaction
+when Serving.serveDirectory (directory, server, readers), asked by fullSite.sessions.PublishSiteOutput
+where
+  earlier, RequestBoundary.request (directory, path: "/serve/publish", requestId, server)
+then
+  RequestBoundary.respond (readers, requestId)
+```
+
+### fullSite.sessions.SetCommandLineExit
+
+Authored path: `fullSite.sessions.SetCommandLineExit`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 166.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 175.
+
+```reaction
+when RequestBoundary.request (code, path: "/cli/exit", requestId)
+then
+  Commanding.setExitStatus (code)
+```
+
+### fullSite.sessions.SetCommandLineExit#2
+
+Authored path: `fullSite.sessions.SetCommandLineExit`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 166.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 175.
+
+```reaction
+when Commanding.setExitStatus (code), asked by fullSite.sessions.SetCommandLineExit
+where
+  earlier, RequestBoundary.request (code, path: "/cli/exit", requestId)
+then
+  RequestBoundary.respond (requestId)
+```
+
+### fullSite.sessions.WriteCommandLine
+
+Authored path: `fullSite.sessions.WriteCommandLine`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 162.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 173.
+
+```reaction
+when RequestBoundary.request (path: "/cli/write", requestId, stream, text)
+then
+  Commanding.writeLine (stream, text)
+```
+
+### fullSite.sessions.WriteCommandLine#2
+
+Authored path: `fullSite.sessions.WriteCommandLine`.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 162.
+- Covered by [Sessions](../design/compositions/Sessions.md), line 173.
+
+```reaction
+when Commanding.writeLine (stream, text), asked by fullSite.sessions.WriteCommandLine
+where
+  earlier, RequestBoundary.request (path: "/cli/write", requestId, stream, text)
+then
+  RequestBoundary.respond (requestId)
+```
+
+### fullSite.sources.ClaimPublishedPageRoutes:derived
+
+Authored path: `fullSite.sources.ClaimPublishedPageRoutes`.
+- Covered by [Sources](../design/compositions/Sources.md), line 76.
+
+```reaction
+when Layering.setLayers (subject: file)
+where
+  view "published content document" has (file, owner)
+  no Layering._value (path: ["build", "route"], subject: file)
+  Filing._file (file) has (path)
+  address is deriveAddress (path)
+  nonempty is isNonemptyBoundaryText (value: address)
+  nonempty is among [true]
+then
+  Routing.claim (address, owner)
+```
+
+### fullSite.sources.ClaimPublishedPageRoutes:explicit
+
+Authored path: `fullSite.sources.ClaimPublishedPageRoutes`.
+- Covered by [Sources](../design/compositions/Sources.md), line 76.
+
+```reaction
+when Layering.setLayers (subject: file)
+where
+  view "published content document" has (file, owner)
+  Layering._value (path: ["build", "route"], subject: file) has (value)
+  valid is isStringLayerValue (value)
+  valid is among [true]
+  address is asStringLayerValue (value)
+then
+  Routing.claim (address, owner)
+```
+
+### fullSite.sources.ConvertRoutedPageExcerpts
+
+Authored path: `fullSite.sources.ConvertRoutedPageExcerpts`.
+- Covered by [Sources](../design/compositions/Sources.md), line 108.
+
+```reaction
+when Routing.claim (owner, status: "claimed")
+where
+  view "authored routed page" has (body, data, file, owner, path)
+  view "accepted Markdown settings" has (markdown)
+  separator is excerptSeparator (markdown)
+  hasExcerpt is hasRawExcerpt (body, separator)
+  hasExcerpt is among [true]
+  valid is pageSelectionValid (data, path)
+  valid is among [true]
+  profileName is selectPageProfile (data, path)
+  Converting._profile (name: profileName) has (profile)
+  source is selectRawExcerpt (body, separator)
+then
+  Converting.convert (part: "excerpt", profile, source, subject: file)
+```
+
+### fullSite.sources.DefineLoadedTemplates
+
+Authored path: `fullSite.sources.DefineLoadedTemplates`.
+- Covered by [Sources](../design/compositions/Sources.md), line 19.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: "templates", root, status: "loaded")
+where
+  Filing._under (prefix: "", root) has (file, path)
+  Filing._text (file) has (text)
+then
+  Templating.define (name: path, source: text)
+```
+
+### fullSite.sources.DiagnoseCatalogIndexFailures
+
+Authored path: `fullSite.sources.DiagnoseCatalogIndexFailures`.
+- Covered by [Sources](../design/compositions/Sources.md), line 135.
+
+```reaction
+when Cataloging.index (path, code, detail, status: "invalid")
+then
+  Diagnosing.report (code, message: detail, scope: "cataloging", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseContentRouteClaims
+
+Authored path: `fullSite.sources.DiagnoseContentRouteClaims`.
+- Covered by [Sources](../design/compositions/Sources.md), line 96.
+
+```reaction
+when Routing.claim (owner, code, detail, holder, status)
+where
+  view "published content document" has (owner, path)
+  status is among ["taken", "invalid"]
+then
+  Diagnosing.report (code, message: detail, scope: "routing", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseContentRouteClaims#2
+
+Authored path: `fullSite.sources.DiagnoseContentRouteClaims`.
+- Covered by [Sources](../design/compositions/Sources.md), line 96.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "routing", severity: "error", source: path, diagnostic), asked by fullSite.sources.DiagnoseContentRouteClaims
+where
+  earlier, Routing.claim (owner, code, detail, holder, status)
+  status is among ["taken"]
+  view "display label for (owner)" with (owner: holder) has (label)
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing route owner", source: label)
+```
+
+### fullSite.sources.DiagnoseExcerptConversionFailures
+
+Authored path: `fullSite.sources.DiagnoseExcerptConversionFailures`.
+- Covered by [Sources](../design/compositions/Sources.md), line 120.
+
+```reaction
+when Converting.convert (part: "excerpt", subject: file, code, detail, status: "failed")
+where
+  Filing._file (file) has (path)
+then
+  Diagnosing.report (code, message: detail, scope: "excerpt", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseExcerptSelections:profile
+
+Authored path: `fullSite.sources.DiagnoseExcerptSelections`.
+- Covered by [Sources](../design/compositions/Sources.md), line 116.
+
+```reaction
+when Routing.claim (owner, status: "claimed")
+where
+  view "authored routed page" has (body, data, owner, path)
+  view "accepted Markdown settings" has (markdown)
+  separator is excerptSeparator (markdown)
+  hasExcerpt is hasRawExcerpt (body, separator)
+  hasExcerpt is among [true]
+  valid is pageSelectionValid (data, path)
+  valid is among [true]
+  profileName is selectPageProfile (data, path)
+  no Converting._profile (name: profileName)
+then
+  Diagnosing.report (code: "PROFILE_NOT_FOUND", message: "The selected rendering profile is not defined.", scope: "excerpt", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseExcerptSelections:selection
+
+Authored path: `fullSite.sources.DiagnoseExcerptSelections`.
+- Covered by [Sources](../design/compositions/Sources.md), line 116.
+
+```reaction
+when Routing.claim (owner, status: "claimed")
+where
+  view "authored routed page" has (body, data, owner, path)
+  view "accepted Markdown settings" has (markdown)
+  separator is excerptSeparator (markdown)
+  hasExcerpt is hasRawExcerpt (body, separator)
+  hasExcerpt is among [true]
+  valid is pageSelectionValid (data, path)
+  valid is among [false]
+  code is pageSelectionError (data, path)
+  detail is pageSelectionErrorDetail (data, path)
+then
+  Diagnosing.report (code, message: detail, scope: "excerpt", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseMalformedFrontMatter
+
+Authored path: `fullSite.sources.DiagnoseMalformedFrontMatter`.
+- Covered by [Sources](../design/compositions/Sources.md), line 39.
+
+```reaction
+when DocumentParsing.parseDocument (subject: file, code, column, detail, line, status: "malformed")
+where
+  Filing._file (file) has (path)
+then
+  Diagnosing.report (code, column, line, message: detail, scope: "sources", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnosePublicManifestFailures
+
+Authored path: `fullSite.sources.DiagnosePublicManifestFailures`.
+- Covered by [Sources](../design/compositions/Sources.md), line 150.
+
+```reaction
+when Manifesting.intend (path, producer, code, detail, status)
+where
+  status is among ["invalid", "contested"]
+  Filing._named (name: "public") has (root)
+  Filing._at (path, root) has (file)
+  producer is routeOwnerForFile (file)
+then
+  Diagnosing.report (code, message: detail, scope: "public", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnosePublicManifestFailures#2
+
+Authored path: `fullSite.sources.DiagnosePublicManifestFailures`.
+- Covered by [Sources](../design/compositions/Sources.md), line 150.
+
+```reaction
+when Diagnosing.report (code, message: detail, scope: "public", severity: "error", source: path, diagnostic), asked by fullSite.sources.DiagnosePublicManifestFailures
+where
+  Manifesting._producers (path) has (producer: other)
+  view "display label for (owner)" with (owner: other) has (label)
+  earlier, Manifesting.intend (path, producer, code, detail, status)
+  status is among ["contested"]
+then
+  Diagnosing.addRelatedLocation (diagnostic, note: "Competing output producer", source: label)
+```
+
+### fullSite.sources.DiagnoseTemplateDefinitionErrors
+
+Authored path: `fullSite.sources.DiagnoseTemplateDefinitionErrors`.
+- Covered by [Sources](../design/compositions/Sources.md), line 24.
+
+```reaction
+when Templating.define (name: path, code, column, line, message, status: "invalid")
+then
+  Diagnosing.report (code, column, line, message, scope: "templates", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseUnclaimableContentRoutes:non-text
+
+Authored path: `fullSite.sources.DiagnoseUnclaimableContentRoutes`.
+- Covered by [Sources](../design/compositions/Sources.md), line 83.
+- Covered by [Sources](../design/compositions/Sources.md), line 88.
+- Covered by [Sources](../design/compositions/Sources.md), line 92.
+
+```reaction
+when Layering.setLayers (subject: file)
+where
+  view "published content document" has (file, path)
+  Layering._value (path: ["build", "route"], subject: file) has (value)
+  valid is isStringLayerValue (value)
+  valid is among [false]
+then
+  Diagnosing.report (code: "INVALID_ADDRESS", message: "A configured route must be canonical text.", scope: "routing", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseUnclaimableContentRoutes:underivable
+
+Authored path: `fullSite.sources.DiagnoseUnclaimableContentRoutes`.
+- Covered by [Sources](../design/compositions/Sources.md), line 83.
+- Covered by [Sources](../design/compositions/Sources.md), line 88.
+- Covered by [Sources](../design/compositions/Sources.md), line 92.
+
+```reaction
+when Layering.setLayers (subject: file)
+where
+  view "published content document" has (file, path)
+  no Layering._value (path: ["build", "route"], subject: file)
+  address is deriveAddress (path)
+  address is among [""]
+then
+  Diagnosing.report (code: "INVALID_ADDRESS", message: "A canonical route could not be derived.", scope: "routing", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseUndecodableSourceText:document
+
+Authored path: `fullSite.sources.DiagnoseUndecodableSourceText`.
+- Covered by [Sources](../design/compositions/Sources.md), line 27.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name, root, status: "loaded")
+where
+  name is among ["content"]
+  view "authored content document file" has (file, path)
+  no Filing._text (file)
+then
+  Diagnosing.report (code: "INVALID_ENCODING", message: "The content document is not valid UTF-8.", scope: "sources", severity: "error", source: path)
+```
+
+### fullSite.sources.DiagnoseUndecodableSourceText:template
+
+Authored path: `fullSite.sources.DiagnoseUndecodableSourceText`.
+- Covered by [Sources](../design/compositions/Sources.md), line 27.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name, root, status: "loaded")
+where
+  name is among ["templates"]
+  Filing._under (prefix: "", root) has (file, path)
+  no Filing._text (file)
+then
+  Diagnosing.report (code: "INVALID_ENCODING", message: "The template is not valid UTF-8.", scope: "sources", severity: "error", source: path)
+```
+
+### fullSite.sources.IndexExcerptedPagesInCatalogs
+
+Authored path: `fullSite.sources.IndexExcerptedPagesInCatalogs`.
+- Covered by [Sources](../design/compositions/Sources.md), line 122.
+
+```reaction
+when Converting.convert (part: "excerpt", subject: file, status: "converted")
+where
+  view "authored routed page" has (file, path)
+  Cataloging._catalogs () has (catalog)
+then
+  Cataloging.index (card: former "publication card for (file)" with (file), catalog, item: file, path, tiebreak: path)
+```
+
+### fullSite.sources.IndexUnexcerptedPagesInCatalogs
+
+Authored path: `fullSite.sources.IndexUnexcerptedPagesInCatalogs`.
+- Covered by [Sources](../design/compositions/Sources.md), line 128.
+
+```reaction
+when Routing.claim (owner, status: "claimed")
+where
+  view "authored routed page" has (body, file, owner, path)
+  view "accepted Markdown settings" has (markdown)
+  separator is excerptSeparator (markdown)
+  hasExcerpt is hasRawExcerpt (body, separator)
+  hasExcerpt is among [false]
+  Cataloging._catalogs () has (catalog)
+then
+  Cataloging.index (card: former "publication card for (file)" with (file), catalog, item: file, path, tiebreak: path)
+```
+
+### fullSite.sources.ParseLoadedContentDocuments
+
+Authored path: `fullSite.sources.ParseLoadedContentDocuments`.
+- Covered by [Sources](../design/compositions/Sources.md), line 35.
+
+```reaction
+when Filing.replaceTreeFromDirectory (name: "content", status: "loaded")
+where
+  view "authored content document file" has (file)
+  Filing._text (file) has (text)
+then
+  DocumentParsing.parseDocument (subject: file, text)
+```
+
+### fullSite.sources.SetDocumentLayers
+
+Authored path: `fullSite.sources.SetDocumentLayers`.
+- Covered by [Sources](../design/compositions/Sources.md), line 53.
+
+```reaction
+when DocumentParsing.parseDocument (subject: file, status: "parsed")
+then
+  Layering.setLayers (layers: former "complete layer list for (file)" with (file), subject: file)
+```
+
+### fullSite.sources.StagePublicFilesOnManifestOpen
+
+Authored path: `fullSite.sources.StagePublicFilesOnManifestOpen`.
+- Covered by [Sources](../design/compositions/Sources.md), line 143.
+
+```reaction
+when Manifesting.open ()
+where
+  Filing._named (name: "public") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  Filing._file (file) has (content)
+  producer is routeOwnerForFile (file)
+  claim is artifactClaimForOwner (owner: producer)
+then
+  Manifesting.intend (claim, content, medium: "application/octet-stream", path, producer)
 ```
 
 ## Endpoint input contracts
@@ -5089,7 +6190,7 @@ the path or missing key. A declared default fills an absent key. Endpoints
 not listed here have no explicit input contract.
 
 - `/cli/exit` — requires `code`
-- `/cli/interpret` — requires `arguments`
+- `/cli/interpret` — fills `arguments` with null when absent
 - `/cli/write` — requires `stream`, `text`
 - `/serve/close` — requires `server`
 - `/serve/open` — requires `host`, `port`

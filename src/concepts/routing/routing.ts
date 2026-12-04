@@ -1,41 +1,23 @@
-const INVALID_OWNER = "An owner must be a well-formed text identity.";
 const INVALID_ADDRESS = "An address must be a canonical site-absolute path.";
 const ADDRESS_TAKEN = "Another owner has already claimed this address.";
-const NOT_CLAIMED = "This owner has claimed no address.";
 
-export class InvalidOwner extends Error {
+export class ReleaseNotClaimed extends Error {
   constructor() {
-    super(INVALID_OWNER);
-    this.name = "InvalidOwner";
+    super("This owner has claimed no address.");
+    this.name = "ReleaseNotClaimed";
   }
 }
 
-export class InvalidAddress extends Error {
-  constructor() {
-    super(INVALID_ADDRESS);
-    this.name = "InvalidAddress";
-  }
-}
+type ClaimResult<Owner> = {
+  status: "claimed" | "invalid" | "taken"; address: string; claim?: string; changed?: boolean; holder?: Owner;
+  code?: "INVALID_ADDRESS" | "ADDRESS_TAKEN"; detail?: string;
+};
 
-export class AddressTaken extends Error {
-  constructor() {
-    super(ADDRESS_TAKEN);
-    this.name = "AddressTaken";
-  }
-}
-
-export class NotClaimed extends Error {
-  constructor() {
-    super(NOT_CLAIMED);
-    this.name = "NotClaimed";
-  }
-}
-
-type Claim = { claim: string; owner: string; address: string };
+type Claim<Owner> = { claim: string; owner: Owner; address: string };
 type ParsedAddress = { address: string; segments: string[]; directory: boolean };
 const encoder = new TextEncoder();
 const literalAddressCharacter = /^[A-Za-z0-9._~!$&'()*+,;=:@-]$/;
-const forbiddenSegmentCharacter = /[\\/\u0000-\u001f\u007f]/u;
+const forbiddenSegmentCharacter = /[\\/]/u;
 
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.isWellFormed();
@@ -79,9 +61,6 @@ function parseAddress(address: unknown): ParsedAddress | undefined {
   return !directory && segments.at(-1) === "index.html" ? undefined : { address, segments, directory };
 }
 
-function requireOwner(value: unknown): asserts value is string {
-  if (!isText(value)) throw new InvalidOwner();
-}
 function compareText(left: string, right: string): number {
   const leftBytes = encoder.encode(left);
   const rightBytes = encoder.encode(right);
@@ -98,21 +77,24 @@ function claimIdentity(owner: string): string {
 }
 
 /** Maintain one canonical hierarchical address space. */
-export class RoutingConcept {
-  readonly #claimsByOwner = new Map<string, Claim>();
-  readonly #claimsByAddress = new Map<string, Claim>();
+export class RoutingConcept<Owner extends string = string> {
+  readonly #claimsByOwner = new Map<Owner, Claim<Owner>>();
+  readonly #claimsByAddress = new Map<string, Claim<Owner>>();
 
-  claim({ owner, address }: { owner: unknown; address: unknown }) {
-    requireOwner(owner);
+  constructor() {}
+
+  claim({ owner, address }: { owner: Owner; address: string }): ClaimResult<Owner> {
     const parsed = parseAddress(address);
-    if (parsed === undefined) throw new InvalidAddress();
+    if (parsed === undefined) return { status: "invalid", address, code: "INVALID_ADDRESS", detail: INVALID_ADDRESS };
 
     const incumbent = this.#claimsByAddress.get(parsed.address);
-    if (incumbent !== undefined && incumbent.owner !== owner) throw new AddressTaken();
+    if (incumbent !== undefined && incumbent.owner !== owner) {
+      return { status: "taken", address, holder: incumbent.owner, code: "ADDRESS_TAKEN", detail: ADDRESS_TAKEN };
+    }
 
     const current = this.#claimsByOwner.get(owner);
     if (current?.address === parsed.address) {
-      return { claim: current.claim, address: parsed.address, changed: false };
+      return { status: "claimed", claim: current.claim, address: parsed.address, changed: false };
     }
 
     if (current !== undefined) this.#claimsByAddress.delete(current.address);
@@ -120,32 +102,30 @@ export class RoutingConcept {
     const record = { claim, owner, address: parsed.address };
     this.#claimsByOwner.set(owner, record);
     this.#claimsByAddress.set(parsed.address, record);
-    return { claim, address: parsed.address, changed: true };
+    return { status: "claimed", claim, address: parsed.address, changed: true };
   }
 
-  release({ owner }: { owner: unknown }) {
-    requireOwner(owner);
+  release({ owner }: { owner: Owner }) {
     const claim = this.#claimsByOwner.get(owner);
-    if (claim === undefined) throw new NotClaimed();
+    if (claim === undefined) throw new ReleaseNotClaimed();
     this.#claimsByOwner.delete(owner);
     this.#claimsByAddress.delete(claim.address);
     return { claim: claim.claim, address: claim.address };
   }
 
-  _address({ owner }: { owner: unknown }): { address: string }[] {
-    if (!isText(owner)) return [];
+  _address({ owner }: { owner: Owner }): { address: string }[] {
     const claim = this.#claimsByOwner.get(owner);
     return claim === undefined ? [] : [{ address: claim.address }];
   }
 
-  _owner({ address }: { address: string }): { owner: string }[] {
+  _owner({ address }: { address: string }): { owner: Owner }[] {
     const parsed = parseAddress(address);
     if (parsed === undefined) return [];
     const claim = this.#claimsByAddress.get(parsed.address);
     return claim === undefined ? [] : [{ owner: claim.owner }];
   }
 
-  _claims(): { owner: string; address: string }[] {
+  _claims(): { owner: Owner; address: string }[] {
     return [...this.#claimsByOwner.values()]
       .sort((left, right) => compareText(left.address, right.address))
       .map(({ owner, address }) => ({ owner, address }));

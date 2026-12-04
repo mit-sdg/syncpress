@@ -1,18 +1,25 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
-const INVALID_TEXT_MESSAGE = "Subjects, parts, identities, HTML, and answers must be well-formed text.";
+const SCAN_INVALID_TEXT_MESSAGE = "Scan part and HTML text must be well-formed text.";
+const RESOLVE_INVALID_VALUE_MESSAGE = "A reference answer must be well-formed text.";
 const INVALID_FORM_MESSAGE = "Answer form must be address or markup.";
-const REFERENCE_NOT_FOUND_MESSAGE = "There is no such reference.";
-const SOURCE_FINISHED_MESSAGE = "A finished source cannot accept a changed answer.";
+const REFERENCE_NOT_FOUND_MESSAGE = "There is no such current reference.";
+const SOURCE_FINISHED_MESSAGE = "A finished HTML source cannot accept a changed answer.";
+const DROP_INVALID_PART_MESSAGE = "Scan part must be well-formed text.";
 const UNREPRESENTABLE_ADDRESS_MESSAGE = "This address cannot be represented as one HTML reference.";
 const OVERLAPPING_MARKUP_MESSAGE = "A markup answer overlaps another markup answer.";
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
-export class InvalidText extends Error {
-  constructor() {
-    super(INVALID_TEXT_MESSAGE);
-    this.name = "InvalidText";
-  }
+export class ScanInvalidText extends Error {
+  constructor() { super(SCAN_INVALID_TEXT_MESSAGE); }
+}
+
+export class ResolveInvalidValue extends Error {
+  constructor() { super(RESOLVE_INVALID_VALUE_MESSAGE); }
+}
+
+export class DropInvalidPart extends Error {
+  constructor() { super(DROP_INVALID_PART_MESSAGE); }
 }
 
 export class InvalidForm extends Error {
@@ -33,20 +40,6 @@ export class SourceFinished extends Error {
   constructor() {
     super(SOURCE_FINISHED_MESSAGE);
     this.name = "SourceFinished";
-  }
-}
-
-export class UnrepresentableAddress extends Error {
-  constructor() {
-    super(UNREPRESENTABLE_ADDRESS_MESSAGE);
-    this.name = "UnrepresentableAddress";
-  }
-}
-
-export class OverlappingMarkup extends Error {
-  constructor() {
-    super(OVERLAPPING_MARKUP_MESSAGE);
-    this.name = "OverlappingMarkup";
   }
 }
 
@@ -129,6 +122,11 @@ type PublicReference = Pick<
   | "column"
 > & { attributes?: ImageAttributes };
 type ImageAttributes = Readonly<Record<string, string>>;
+type AnsweredReferenceFacts = PublicReference & Pick<Reference, "form" | "answer">;
+type ResolveOutcome = {
+  status: "resolved" | "invalid"; reference: string; source?: string; subject?: string; part?: string;
+  changed?: boolean; completed?: boolean; code?: string; detail?: string;
+};
 
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.isWellFormed();
@@ -136,10 +134,6 @@ function isText(value: unknown): value is string {
 
 function isSerializableText(value: string): boolean {
   return isText(value) && !value.includes("\0");
-}
-
-function requireText(value: unknown): asserts value is string {
-  if (!isText(value)) throw new InvalidText();
 }
 
 function requireForm(value: unknown): asserts value is ReferenceForm {
@@ -181,7 +175,8 @@ function attribute(element: Element, name: string) {
 function attributeLocation(element: Element, name: string) {
   const locations = element.sourceCodeLocation?.attrs;
   if (locations === undefined) return undefined;
-  return locations[name] ?? Object.entries(locations).find(([candidate]) => candidate.toLowerCase() === name)?.[1];
+  return Object.hasOwn(locations, name) ? locations[name]
+    : Object.entries(locations).find(([candidate]) => candidate.toLowerCase() === name)?.[1];
 }
 
 function compareAttributeNames(left: string, right: string): number {
@@ -255,6 +250,8 @@ function decodeAttributeValue(value: string): string {
 }
 
 function decodedSourceOffsets(raw: string, decoded: string): number[] {
+  // Numeric references consume all matching digits, even arbitrarily many leading zeros.
+  const numericEntity = /&#(?:[xX][\da-fA-F]+|\d+);?/y;
   const offsets = new Array<number>(decoded.length + 1);
   let rawIndex = 0;
   let decodedIndex = 0;
@@ -265,6 +262,17 @@ function decodedSourceOffsets(raw: string, decoded: string): number[] {
     const decodedCharacter = decoded[decodedIndex]!;
 
     if (rawCharacter === "&") {
+      numericEntity.lastIndex = rawIndex;
+      const numeric = numericEntity.exec(raw);
+      if (numeric !== null) {
+        const emitted = decodeAttributeValue(numeric[0]);
+        for (let index = 0; index < emitted.length; index += 1) offsets[decodedIndex + index] = rawIndex;
+        decodedIndex += emitted.length;
+        rawIndex = numericEntity.lastIndex;
+        offsets[decodedIndex] = rawIndex;
+        continue;
+      }
+
       const suffix = decoded.slice(decodedIndex);
       let matched = false;
       const limit = Math.min(raw.length, rawIndex + 64);
@@ -313,9 +321,9 @@ function validPositiveInteger(value: string): boolean {
 }
 
 function validDensity(value: string): boolean {
-  if (!/^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) return false;
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) return false;
   const number = Number(value);
-  return Number.isFinite(number) && number > 0;
+  return Number.isFinite(number) && number >= 0;
 }
 
 function validDescriptors(descriptors: readonly string[]): boolean {
@@ -434,6 +442,12 @@ function factsFor(element: Element, name: string): { kind: ReferenceKind; role: 
   return undefined;
 }
 
+function childrenOf(element: Element): ChildNode[] {
+  return element.namespaceURI === HTML_NAMESPACE && element.tagName === "template" && "content" in element
+    ? (element as DefaultTreeAdapterTypes.Template).content.childNodes
+    : element.childNodes;
+}
+
 function textOf(element: Element): string {
   let text = "";
   const visit = (nodes: ChildNode[]): void => {
@@ -441,12 +455,11 @@ function textOf(element: Element): string {
       if (node.nodeName === "#text" && "value" in node) {
         text += node.value;
       } else if (isElement(node)) {
-        visit(node.childNodes);
-        if (node.tagName === "template") visit((node as DefaultTreeAdapterTypes.Template).content.childNodes);
+        visit(childrenOf(node));
       }
     }
   };
-  visit(element.childNodes);
+  visit(childrenOf(element));
   return text;
 }
 
@@ -497,7 +510,8 @@ function escapeAttribute(value: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/\r/g, "&#13;");
 }
 
 function publicReference(reference: Reference): PublicReference {
@@ -520,6 +534,13 @@ function publicReference(reference: Reference): PublicReference {
   return publicRecord;
 }
 
+function referenceFacts(record: Reference): AnsweredReferenceFacts {
+  return {
+    ...publicReference(record),
+    ...(record.form === undefined ? {} : { form: record.form, answer: record.answer }),
+  };
+}
+
 /** Discover and safely rewrite supported references in generated HTML. */
 export class ReferencingConcept {
   readonly #sourcesByKey = new Map<string, Source>();
@@ -527,10 +548,10 @@ export class ReferencingConcept {
   readonly #referencesByID = new Map<string, Reference>();
   readonly #revisionsByKey = new Map<string, number>();
 
+  constructor() {}
+
   scan({ subject, part, text }: { subject: string; part: string; text: string }) {
-    requireText(subject);
-    requireText(part);
-    requireText(text);
+    if (!isText(part) || !isText(text)) throw new ScanInvalidText();
 
     const key = sourceKey(subject, part);
     const current = this.#sourcesByKey.get(key);
@@ -547,45 +568,34 @@ export class ReferencingConcept {
     return { source, count: record.references.length, replaced: current !== undefined, completed: record.references.length === 0 };
   }
 
-  resolve({ reference, form, value }: { reference: string; form: ReferenceForm; value: string }) {
-    requireText(reference);
-    requireText(value);
+  resolve({ reference, form, value }: { reference: string; form: ReferenceForm; value: string }): ResolveOutcome {
+    if (!isText(value)) throw new ResolveInvalidValue();
     requireForm(form);
 
     const record = this.#referencesByID.get(reference);
     if (record === undefined) throw new ReferenceNotFound();
     const source = this.#sourcesByID.get(record.source)!;
-    const wasFinished = source.references.every((candidate) => candidate.answer !== undefined);
-    const changed = record.form !== form || record.answer !== value;
-    if (wasFinished && changed) throw new SourceFinished();
-    if (form === "address" && !addressIsRepresentable(record, value)) throw new UnrepresentableAddress();
-    if (
-      form === "markup" &&
-      source.references.some(
-        (candidate) => candidate.reference !== reference && candidate.form === "markup" && candidate.answer !== undefined && overlaps(candidate.span, record.span),
-      )
-    ) {
-      throw new OverlappingMarkup();
+    const owner = { reference, source: source.source, subject: source.subject, part: source.part };
+    if (record.form === form && record.answer === value) {
+      return { status: "resolved", ...owner, changed: false, completed: false };
+    }
+    if (source.references.every((candidate) => candidate.answer !== undefined)) throw new SourceFinished();
+    if (form === "address" && !addressIsRepresentable(record, value)) {
+      return { status: "invalid", ...owner, code: "UNREPRESENTABLE_ADDRESS", detail: UNREPRESENTABLE_ADDRESS_MESSAGE };
+    }
+    if (form === "markup" && source.references.some(
+      (candidate) => candidate !== record && candidate.form === "markup" && overlaps(candidate.span, record.span),
+    )) {
+      return { status: "invalid", ...owner, code: "OVERLAPPING_MARKUP", detail: OVERLAPPING_MARKUP_MESSAGE };
     }
 
-    if (changed) {
-      record.form = form;
-      record.answer = value;
-    }
-    const isFinished = source.references.every((candidate) => candidate.answer !== undefined);
-    return {
-      reference,
-      source: source.source,
-      subject: source.subject,
-      part: source.part,
-      changed,
-      completed: changed && !wasFinished && isFinished,
-    };
+    record.form = form;
+    record.answer = value;
+    return { status: "resolved", ...owner, changed: true, completed: source.references.every((candidate) => candidate.answer !== undefined) };
   }
 
   drop({ subject, part }: { subject: string; part: string }) {
-    requireText(subject);
-    requireText(part);
+    if (!isText(part)) throw new DropInvalidPart();
 
     const key = sourceKey(subject, part);
     const record = this.#sourcesByKey.get(key);
@@ -603,15 +613,13 @@ export class ReferencingConcept {
     return record === undefined ? [] : [{ subject: record.subject, part: record.part }];
   }
 
-  _reference({ reference }: { reference: string }): (PublicReference & { source: string })[] {
-    if (!isText(reference)) return [];
+  _reference({ reference }: { reference: string }): (AnsweredReferenceFacts & { source: string })[] {
     const record = this.#referencesByID.get(reference);
-    return record === undefined ? [] : [{ source: record.source, ...publicReference(record) }];
+    return record === undefined ? [] : [{ source: record.source, ...referenceFacts(record) }];
   }
 
-  _references({ source }: { source: string }): PublicReference[] {
-    if (!isText(source)) return [];
-    return this.#sourcesByID.get(source)?.references.map(publicReference) ?? [];
+  _references({ source }: { source: string }): AnsweredReferenceFacts[] {
+    return this.#sourcesByID.get(source)?.references.map(referenceFacts) ?? [];
   }
 
   _unanswered({ source }: { source: string }): PublicReference[] {
@@ -620,10 +628,20 @@ export class ReferencingConcept {
   }
 
   _finished({ subject, part }: { subject: string; part: string }): { source: string; text: string }[] {
-    if (!isText(subject) || !isText(part)) return [];
+    if (!isText(part)) return [];
     const record = this.#sourcesByKey.get(sourceKey(subject, part));
     if (record === undefined || record.references.some((reference) => reference.answer === undefined)) return [];
     return [{ source: record.source, text: this.#rewrite(record) }];
+  }
+
+  _allUnanswered({ part }: { part: string }): { subject: string; source: string; reference: string }[] {
+    if (!isText(part)) return [];
+    return [...this.#sourcesByID.values()]
+      .filter((record) => record.part === part)
+      .sort((left, right) => compareAttributeNames(left.subject, right.subject))
+      .flatMap(({ subject, source, references }) => references
+        .filter(({ answer }) => answer === undefined)
+        .map(({ reference }) => ({ subject, source, reference })));
   }
 
   #scan(source: string, revision: number, text: string): { slots: Slot[]; references: Reference[] } {
@@ -690,8 +708,7 @@ export class ReferencingConcept {
             }
           }
         }
-        visit(node.childNodes);
-        if (node.tagName === "template") visit((node as DefaultTreeAdapterTypes.Template).content.childNodes);
+        visit(childrenOf(node));
       }
     };
 

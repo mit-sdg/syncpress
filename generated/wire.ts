@@ -18,33 +18,33 @@ export type SyncpressWire = {
       "code": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Commanding"]["setExitStatus"]>[0], ["code"]>>;
     };
     output: Record<string, never>;
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "EXIT_SELECTED" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_EXIT_CODE" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "EXIT_SELECTED" | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_EXIT_CODE" | "INVALID_INPUT" };
   };
   "/cli/hold": {
     input: Record<string, never>;
     output: {
       "reason": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Holding"]["awaitStop"]>>, ["reason"]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" };
   };
   "/cli/interpret": {
     input: {
-      "arguments": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Commanding"]["captureArguments"]>[0], ["arguments"]>>;
+      "arguments"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Commanding"]["captureArguments"]>[0], ["arguments"]>>;
     };
     output: {
-      "words": Jsonify<AllOf<[AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Commanding"]["captureArguments"]>>, ["words"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["syncpressCommandName"]["fn"]>[0], ["words"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["syncpressCommandOperands"]["fn"]>[0], ["words"]>]>>;
+      "words": Jsonify<AllOf<[AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Commanding"]["captureArguments"]>>, ["words"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["syncpressCommandName"]["fn"]>[0], ["words"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["syncpressCommandOperands"]["fn"]>[0], ["words"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["syncpressCommandPort"]["fn"]>[0], ["words"]>, AtPath<Parameters<(typeof ApplicationConceptSet.computations)["syncpressCommandValid"]["fn"]>[0], ["words"]>]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ARGUMENTS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_USAGE" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "INVOCATION_CAPTURED" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_ARGUMENTS" | "INVALID_INPUT" | "INVALID_USAGE" | "INVOCATION_CAPTURED" };
   };
   "/cli/misuse": {
     input: Record<string, never>;
     output: Record<string, never>;
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_STREAM" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_STREAM" | "INVALID_TEXT" };
   };
   "/cli/usage": {
     input: Record<string, never>;
     output: Record<string, never>;
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_STREAM" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_STREAM" | "INVALID_TEXT" };
   };
   "/cli/write": {
     input: {
@@ -52,26 +52,26 @@ export type SyncpressWire = {
       "text": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Commanding"]["writeLine"]>[0], ["text"]>>;
     };
     output: Record<string, never>;
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_STREAM" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "INVALID_STREAM" | "INVALID_TEXT" };
   };
   "/serve/close": {
     input: {
       "server": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Serving"]["close"]>[0], ["server"]>>;
     };
     output: Record<string, never>;
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SERVER_CLOSE_FAILED" | "SERVER_NOT_FOUND" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "SERVER_CLOSE_FAILED" | "SERVER_NOT_FOUND" };
   };
   "/serve/open": {
     input: {
-      "host": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Serving"]["open"]>[0], ["host"]>>;
+      "host": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.computations)["isLoopbackHost"]["fn"]>[0], ["host"]>>;
       "port": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Serving"]["open"]>[0], ["port"]>>;
     };
     output: {
-      "host": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Serving"]["open"]>[0], ["host"]>>;
+      "host": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Serving"]["open"]>>, ["host"]>>;
       "port": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Serving"]["open"]>>, ["port"]>>;
       "server": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Serving"]["open"]>>, ["server"]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ADDRESS_UNAVAILABLE" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SERVER" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "ADDRESS_UNAVAILABLE" | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "INVALID_SERVER" | "NON_LOOPBACK_HOST" };
   };
   "/serve/publish": {
     input: {
@@ -81,19 +81,19 @@ export type SyncpressWire = {
     output: {
       "readers": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Serving"]["serveDirectory"]>>, ["readers"]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_PUBLICATION" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "PUBLICATION_UNAVAILABLE" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SERVER_NOT_OPEN" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "INVALID_PUBLICATION" | "PUBLICATION_UNAVAILABLE" | "SERVER_NOT_OPEN" };
   };
   "/site/build": {
     input: {
-      "destination"?: Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Locating"]["recordRequest"]>[0], ["path"]>>;
-      "directory": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Locating"]["recordRequest"]>[0], ["path"]>>;
+      "destination"?: Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["isAbsentDestination"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Locating"]["inspectLocation"]>[0], ["path"]>]>>;
+      "directory": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["isNonemptyBoundaryText"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Locating"]["establishBase"]>[0], ["path"]>]>>;
     };
     output: {
-      "kept": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["kept"]>>;
-      "removed": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["removed"]>>;
-      "replaced": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["replaced"]>>;
+      "kept": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["kept"]>>;
+      "removed": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["removed"]>>;
+      "replaced": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["replaced"]>>;
       "summary": {
-        "destination": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Locating"]["_place"]>>>, ["real"]>> | null;
+        "destination": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_destination"]>>>, ["destination"]>> | null;
         "diagnosis": {
           "text": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_rendered"]>>>, ["text"]>>;
         };
@@ -107,15 +107,41 @@ export type SyncpressWire = {
         }[];
         "files": number;
         "pages": number;
-        "policy": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Governing"]["_policy"]>>>, ["policy"]>> | null;
+        "policy": {
+          "collections": {
+            "condition": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["condition"]>>;
+            "direction": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["direction"]>>;
+            "match": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["selector"]>>;
+            "name": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["name"]>>;
+            "sort": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["sort"]>>;
+          }[];
+          "defaults": {
+            "index": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_items"]>>>, ["index"]>>;
+            "match": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["defaultRuleMatch"]["fn"]>>, []>>;
+            "values": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["defaultRuleValues"]["fn"]>>, []>>;
+          }[];
+          "deploy": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+          "images": {
+            "formats": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Transcoding"]["_policy"]>>>, ["formats"]>> | null;
+            "widths": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Transcoding"]["_policy"]>>>, ["widths"]>> | null;
+          };
+          "markdown": {
+            "excerptSeparator": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["excerptSeparator"]["fn"]>>, []>>;
+            "extensions": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["extensions"]>> | null;
+            "headingIds": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["headingIds"]>> | null;
+            "raw": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["raw"]>> | null;
+          };
+          "paths": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+          "site": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+        };
       };
-      "written": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["written"]>>;
+      "written": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["written"]>>;
     } | {
-      "kept": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["kept"]>>;
-      "removed": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["removed"]>>;
-      "replaced": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["replaced"]>>;
+      "kept": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["kept"]>>;
+      "removed": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["removed"]>>;
+      "replaced": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["replaced"]>>;
       "summary": {
-        "destination": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Locating"]["_place"]>>>, ["real"]>> | null;
+        "destination": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_destination"]>>>, ["destination"]>> | null;
         "diagnosis": {
           "text": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_rendered"]>>>, ["text"]>>;
         };
@@ -129,34 +155,59 @@ export type SyncpressWire = {
         }[];
         "files": number;
         "pages": number;
-        "policy": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Governing"]["_policy"]>>>, ["policy"]>> | null;
+        "policy": {
+          "collections": {
+            "condition": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["condition"]>>;
+            "direction": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["direction"]>>;
+            "match": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["selector"]>>;
+            "name": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["name"]>>;
+            "sort": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["sort"]>>;
+          }[];
+          "defaults": {
+            "index": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_items"]>>>, ["index"]>>;
+            "match": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["defaultRuleMatch"]["fn"]>>, []>>;
+            "values": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["defaultRuleValues"]["fn"]>>, []>>;
+          }[];
+          "deploy": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+          "images": {
+            "formats": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Transcoding"]["_policy"]>>>, ["formats"]>> | null;
+            "widths": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Transcoding"]["_policy"]>>>, ["widths"]>> | null;
+          };
+          "markdown": {
+            "excerptSeparator": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["excerptSeparator"]["fn"]>>, []>>;
+            "extensions": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["extensions"]>> | null;
+            "headingIds": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["headingIds"]>> | null;
+            "raw": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["raw"]>> | null;
+          };
+          "paths": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+          "site": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+        };
       };
-      "written": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["reconcile"]>>, ["written"]>>;
+      "written": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_installation"]>>>, ["written"]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "BUILD_FAILED" | "BUILD_HAS_ERRORS" | "BUILD_INCOMPLETE" | "CATALOG_NOT_FOUND" | "CONVERSION_FAILED" | "DELIVERY_NOT_ACTIVE" | "DEPLOYMENT_ACTIVE" | "DESTINATION_NOT_DIRECTED" | "DESTINATION_UNAVAILABLE" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INCOMPATIBLE_PROFILE" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CARD" | "INVALID_CLAIM" | "INVALID_CONDITION" | "INVALID_CONFIGURATION" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DESTINATION" | "INVALID_DIMENSION" | "INVALID_DIRECTION" | "INVALID_ENTRIES" | "INVALID_FIELD" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PHASES" | "INVALID_POLICY" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_PROFILE" | "INVALID_RANK" | "INVALID_REDIRECT" | "INVALID_SELECTOR" | "INVALID_SOURCE" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEMPLATE_ORIGIN" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_VALUES" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "JOB_NOT_RUNNING" | "MALFORMED_ATTRIBUTES" | "NOT_BEGUN" | "NOT_BUILDING" | "NOT_CLAIMED" | "NOT_GROUNDED" | "NO_PHASES" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PATH_LEAVES_ROOT" | "PHASE_REPEATED" | "PROFILE_NOT_FOUND" | "RANK_TAKEN" | "RECONCILIATION_FAILED" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SEQUENCE_ACTIVE" | "SEQUENCE_NOT_FOUND" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "TEMPLATE_NAME_TAKEN" | "TEMPLATE_SYNTAX" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_EXTENSION" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_PROFILE_KIND" | "UNSUPPORTED_SOURCE_FORMAT" | "UNSUPPORTED_TEMPLATE" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "ABORT_ALREADY_COMMITTED" | "ABORT_MANIFEST_NOT_OPEN" | "ABORT_STALE_ATTEMPT" | "BEGIN_ATTEMPT_EXHAUSTED" | "BEGIN_DELIVERY_ACTIVE" | "BEGIN_MANIFEST_NOT_OPEN" | "BUILD_HAS_ERRORS" | "BUILD_INCOMPLETE" | "COMMIT_MANIFEST_NOT_OPEN" | "COMMIT_NOT_OPEN" | "COMMIT_STALE_ATTEMPT" | "CONVERT_INVALID_INPUT" | "CONVERT_PROFILE_NOT_FOUND" | "DEFINE_INVALID_INPUT" | "DIAGNOSTIC_NOT_FOUND" | "ESTABLISH_INVALID_LOCATION" | "EVALUATE_SOURCE_INVALID_INPUT" | "EVALUATE_TEMPLATE_INVALID_PART" | "GENERATE_ORIGINAL_NOT_FOUND" | "GENERATE_POLICY_NOT_CONFIGURED" | "INDEX_CATALOG_NOT_FOUND" | "INDEX_INVALID_TEXT" | "INGEST_INVALID_CONTENT" | "INSPECT_INVALID_LOCATION" | "INSTALLATION_FAILED" | "INSTALL_DESTINATION_NOT_DIRECTED" | "INTEND_MANIFEST_NOT_OPEN" | "INTEND_STALE_ATTEMPT" | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_DESTINATION" | "INVALID_DIRECTORY" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_PATH" | "INVALID_SOURCE" | "INVALID_TEXT" | "LOAD_INVALID_SCHEMA" | "LOAD_INVALID_SOURCE" | "OPEN_ALREADY_SEALED" | "PAGINATE_INVALID_ITEMS" | "PAGINATE_SERIES_NOT_FOUND" | "PARSE_INVALID_TEXT" | "PATH_LEAVES_ROOT" | "PROVIDE_EMBEDDING_COMPLETE" | "PROVIDE_EMBEDDING_NOT_FOUND" | "RESOLVE_INVALID_FORM" | "RESOLVE_INVALID_VALUE" | "RESOLVE_REFERENCE_NOT_FOUND" | "RESOLVE_SOURCE_FINISHED" | "SCAN_INVALID_TEXT" | "SEAL_ATTEMPTS_OPEN" | "SEAL_NOT_OPEN" | "SETTLE_DELIVERY_NOT_ACTIVE" | "SET_INVALID_LAYERS" | "UNKNOWN_SEVERITY" };
   };
   "/site/inspect": {
     input: {
-      "directory": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Locating"]["recordRequest"]>[0], ["path"]>>;
-      "target": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Routing"]["_owner"]>[0], ["address"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Filing"]["_at"]>[0], ["path"]>]>>;
+      "directory": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["isNonemptyBoundaryText"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Locating"]["establishBase"]>[0], ["path"]>]>>;
+      "target": Jsonify<OneOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["isNonemptyBoundaryText"]["fn"]>[0], ["value"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Routing"]["_owner"]>[0], ["address"]>]>>;
     };
     output: {
       "inspection": {
         "claims": {
           "address": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Routing"]["_claims"]>>>, ["address"]>>;
-          "owner": Jsonify<OneOf<[AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_membership"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_position"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_reason"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_state"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_uses"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Emitting"]["_byProducer"]>[0], ["producer"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Filing"]["_file"]>[0], ["file"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Layering"]["_layers"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Layering"]["_leafOrigins"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Routing"]["_address"]>[0], ["owner"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["subject"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Routing"]["_claims"]>>>, ["owner"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Routing"]["_owner"]>>>, ["owner"]>]>, AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_membership"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_position"]>[0], ["item"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_reason"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_state"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_uses"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Emitting"]["_byProducer"]>[0], ["producer"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Filing"]["_file"]>[0], ["file"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Layering"]["_layers"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Layering"]["_leafOrigins"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>[0], ["subject"]>, AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Routing"]["_address"]>[0], ["owner"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_at"]>>>, ["file"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["subject"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Routing"]["_claims"]>>>, ["owner"]>]>]>>;
+          "owner": Jsonify<OneOf<[AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_files"]>>>, ["path"]>, AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["redirectDisplayLabel"]["fn"]>>, []>, AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["paginationSourcePath"]["fn"]>>, []>]>>;
         }[];
         "dependencies": {
           "inputs": {
-            "input": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_uses"]>>>, ["input"]>>;
+            "input": Jsonify<OneOf<[AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_file"]>>>, ["path"]>, AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.computations)["patternMatches"]["fn"]>[0], ["path"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_under"]>>>, ["path"]>]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Templating"]["_subjectTree"]>>>, ["used"]>]>>;
           }[];
-          "reason": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_reason"]>>>, ["reason"]>> | null;
-          "state": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["DependencyTracking"]["_state"]>>>, ["state"]>>;
+          "reason": null;
+          "state": "observed";
         };
         "diagnostics": {
           "code": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_all"]>>>, ["code"]>>;
           "column": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_all"]>>>, ["column"]>>;
-          "diagnostic": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_all"]>>>, ["diagnostic"]>>;
           "line": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_all"]>>>, ["line"]>>;
           "message": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_all"]>>>, ["message"]>>;
           "related": {
@@ -184,54 +235,44 @@ export type SyncpressWire = {
           "rank": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Layering"]["_leafOrigins"]>>>, ["rank"]>>;
         }[];
         "outputs": {
-          "digest": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["_byProducer"]>>>, ["digest"]>>;
-          "medium": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["_byProducer"]>>>, ["medium"]>>;
-          "path": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Emitting"]["_byProducer"]>>>, ["path"]>>;
+          "claim": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Manifesting"]["_byProducer"]>>>, ["claim"]>>;
+          "digest": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Manifesting"]["_byProducer"]>>>, ["digest"]>>;
+          "medium": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Manifesting"]["_byProducer"]>>>, ["medium"]>>;
+          "path": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Manifesting"]["_byProducer"]>>>, ["path"]>>;
         }[];
         "rendering": {
-          "attempt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>>>, ["rendering"]>> | null;
-          "body": {
-            "source": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Referencing"]["_finished"]>>>, ["source"]>> | null;
-          };
-          "layout": {
-            "source": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Referencing"]["_finished"]>>>, ["source"]>> | null;
-          };
-          "path": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>>>, ["path"]>> | null;
-          "profile": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>>>, ["profile"]>> | null;
-          "stage": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>>>, ["stage"]>> | null;
-          "template": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>>>, ["template"]>> | null;
+          "attempt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Manifesting"]["_latestAttempt"]>>>, ["attempt"]>> | null;
+          "body": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Referencing"]["_finished"]>>>, ["text"]>> | null;
+          "layout": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Referencing"]["_finished"]>>>, ["text"]>> | null;
+          "state": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Manifesting"]["_latestAttempt"]>>>, ["state"]>> | null;
         };
         "renderings": {
-          "attempt": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["rendering"]>>;
-          "path": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["path"]>>;
-          "profile": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["profile"]>>;
-          "stage": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["stage"]>>;
-          "template": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_all"]>>>, ["template"]>>;
+          "conversion": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_for"]>>>, ["conversion"]>>;
+          "digest": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_for"]>>>, ["digest"]>>;
+          "profile": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_for"]>>>, ["profile"]>>;
         }[];
         "route": {
           "address": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Routing"]["_address"]>>>, ["address"]>> | null;
         };
         "source": {
           "digest": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_file"]>>>, ["digest"]>> | null;
-          "path": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_file"]>>>, ["path"]>> | null;
+          "path": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_files"]>>>, ["path"]>> | null;
         };
         "template": {
           "digest": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Templating"]["_template"]>>>, ["digest"]>> | null;
-          "name": Jsonify<AllOf<[AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Templating"]["_template"]>[0], ["name"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["RenderTracking"]["_latest"]>>>, ["template"]>]>> | null;
-          "tree": {
-            "used": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Templating"]["_tree"]>>>, ["used"]>>;
-          }[];
+          "name": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["selectPageTemplate"]["fn"]>>, []>> | null;
+          "tree": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Templating"]["_tree"]>>>, ["used"]>>[];
         };
       };
-      "owner": Jsonify<OneOf<[AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Routing"]["_owner"]>>>, ["owner"]>, AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_at"]>>>, ["file"]>]>>;
+      "owner": Jsonify<OneOf<[AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Filing"]["_files"]>>>, ["path"]>, AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["redirectDisplayLabel"]["fn"]>>, []>, AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["paginationSourcePath"]["fn"]>>, []>]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "BUILD_FAILED" | "CATALOG_NOT_FOUND" | "CONVERSION_FAILED" | "DELIVERY_NOT_ACTIVE" | "DEPLOYMENT_ACTIVE" | "DESTINATION_UNAVAILABLE" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INCOMPATIBLE_PROFILE" | "INSPECTION_TARGET_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CARD" | "INVALID_CLAIM" | "INVALID_CONDITION" | "INVALID_CONFIGURATION" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DESTINATION" | "INVALID_DIMENSION" | "INVALID_DIRECTION" | "INVALID_ENTRIES" | "INVALID_FIELD" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PHASES" | "INVALID_POLICY" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_PROFILE" | "INVALID_RANK" | "INVALID_REDIRECT" | "INVALID_SELECTOR" | "INVALID_SOURCE" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEMPLATE_ORIGIN" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_VALUES" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "JOB_NOT_RUNNING" | "MALFORMED_ATTRIBUTES" | "NOT_BEGUN" | "NOT_BUILDING" | "NOT_CLAIMED" | "NOT_GROUNDED" | "NO_PHASES" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PATH_LEAVES_ROOT" | "PHASE_REPEATED" | "PROFILE_NOT_FOUND" | "RANK_TAKEN" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SEQUENCE_ACTIVE" | "SEQUENCE_NOT_FOUND" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "TEMPLATE_NAME_TAKEN" | "TEMPLATE_SYNTAX" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_EXTENSION" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_PROFILE_KIND" | "UNSUPPORTED_SOURCE_FORMAT" | "UNSUPPORTED_TEMPLATE" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "ABORT_ALREADY_COMMITTED" | "ABORT_MANIFEST_NOT_OPEN" | "ABORT_STALE_ATTEMPT" | "BEGIN_ATTEMPT_EXHAUSTED" | "BEGIN_DELIVERY_ACTIVE" | "BEGIN_MANIFEST_NOT_OPEN" | "COMMIT_MANIFEST_NOT_OPEN" | "COMMIT_NOT_OPEN" | "COMMIT_STALE_ATTEMPT" | "CONVERT_INVALID_INPUT" | "CONVERT_PROFILE_NOT_FOUND" | "DEFINE_INVALID_INPUT" | "DIAGNOSTIC_NOT_FOUND" | "ESTABLISH_INVALID_LOCATION" | "EVALUATE_SOURCE_INVALID_INPUT" | "EVALUATE_TEMPLATE_INVALID_PART" | "GENERATE_ORIGINAL_NOT_FOUND" | "GENERATE_POLICY_NOT_CONFIGURED" | "INDEX_CATALOG_NOT_FOUND" | "INDEX_INVALID_TEXT" | "INGEST_INVALID_CONTENT" | "INSPECTION_TARGET_NOT_FOUND" | "INSPECT_INVALID_LOCATION" | "INSTALL_DESTINATION_NOT_DIRECTED" | "INTEND_MANIFEST_NOT_OPEN" | "INTEND_STALE_ATTEMPT" | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_DIRECTORY" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_PATH" | "INVALID_SOURCE" | "INVALID_TARGET" | "INVALID_TEXT" | "LOAD_INVALID_SCHEMA" | "LOAD_INVALID_SOURCE" | "OPEN_ALREADY_SEALED" | "PAGINATE_INVALID_ITEMS" | "PAGINATE_SERIES_NOT_FOUND" | "PARSE_INVALID_TEXT" | "PATH_LEAVES_ROOT" | "PROVIDE_EMBEDDING_COMPLETE" | "PROVIDE_EMBEDDING_NOT_FOUND" | "RESOLVE_INVALID_FORM" | "RESOLVE_INVALID_VALUE" | "RESOLVE_REFERENCE_NOT_FOUND" | "RESOLVE_SOURCE_FINISHED" | "SCAN_INVALID_TEXT" | "SEAL_ATTEMPTS_OPEN" | "SEAL_NOT_OPEN" | "SETTLE_DELIVERY_NOT_ACTIVE" | "SET_INVALID_LAYERS" | "UNKNOWN_SEVERITY" };
   };
   "/site/summary": {
     input: Record<string, never>;
     output: {
       "summary": {
-        "destination": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Locating"]["_place"]>>>, ["real"]>> | null;
+        "destination": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Installing"]["_destination"]>>>, ["destination"]>> | null;
         "diagnosis": {
           "text": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Diagnosing"]["_rendered"]>>>, ["text"]>>;
         };
@@ -245,7 +286,33 @@ export type SyncpressWire = {
         }[];
         "files": number;
         "pages": number;
-        "policy": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Governing"]["_policy"]>>>, ["policy"]>> | null;
+        "policy": {
+          "collections": {
+            "condition": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["condition"]>>;
+            "direction": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["direction"]>>;
+            "match": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["selector"]>>;
+            "name": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["name"]>>;
+            "sort": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Cataloging"]["_catalogs"]>>>, ["sort"]>>;
+          }[];
+          "defaults": {
+            "index": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_items"]>>>, ["index"]>>;
+            "match": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["defaultRuleMatch"]["fn"]>>, []>>;
+            "values": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["defaultRuleValues"]["fn"]>>, []>>;
+          }[];
+          "deploy": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+          "images": {
+            "formats": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Transcoding"]["_policy"]>>>, ["formats"]>> | null;
+            "widths": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Transcoding"]["_policy"]>>>, ["widths"]>> | null;
+          };
+          "markdown": {
+            "excerptSeparator": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.computations)["excerptSeparator"]["fn"]>>, []>>;
+            "extensions": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["extensions"]>> | null;
+            "headingIds": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["headingIds"]>> | null;
+            "raw": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Converting"]["_profile"]>>>, ["raw"]>> | null;
+          };
+          "paths": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+          "site": Jsonify<AtPath<QueryRow<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Configuring"]["_value"]>>>, ["value"]>> | null;
+        };
       };
     };
     error: { error: AppWideError };
@@ -259,14 +326,14 @@ export type SyncpressWire = {
       "changed": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Watching"]["waitForChange"]>>, ["changed"]>>;
       "watching": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Watching"]["waitForChange"]>>, ["watching"]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WATCH" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WATCH_FAILED" | "WATCH_NOT_FOUND" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "INVALID_WATCH" | "WATCH_FAILED" | "WATCH_NOT_FOUND" };
   };
   "/watch/close": {
     input: {
       "watch": Jsonify<AtPath<Parameters<(typeof ApplicationConceptSet.concepts)["Watching"]["close"]>[0], ["watch"]>>;
     };
     output: Record<string, never>;
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WATCH_NOT_FOUND" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "WATCH_NOT_FOUND" };
   };
   "/watch/open": {
     input: {
@@ -277,6 +344,6 @@ export type SyncpressWire = {
     output: {
       "watch": Jsonify<AtPath<Awaited<ReturnType<(typeof ApplicationConceptSet.concepts)["Watching"]["open"]>>, ["watch"]>>;
     };
-    error: { error: AppWideError | "ADDRESS_TAKEN" | "ATTEMPT_EXHAUSTED" | "CONVERSION_FAILED" | "DIAGNOSTIC_NOT_FOUND" | "DIRECTORY_MISSING" | "DIRECTORY_UNOBSERVABLE" | "DIRECTORY_UNSUPPORTED" | "EMBEDDING_COMPLETE" | "EMBEDDING_NOT_FOUND" | "INVALID_ADDRESS" | "INVALID_ATTEMPT" | "INVALID_ATTRIBUTES" | "INVALID_CLAIM" | "INVALID_CONTENT" | "INVALID_CONTEXT" | "INVALID_CONVERSION_INPUT" | "INVALID_COUNT" | "INVALID_DIMENSION" | "INVALID_ENTRIES" | "INVALID_FORM" | "INVALID_FORMAT" | "INVALID_INPUT" | "INVALID_LOCATION" | "INVALID_MEDIUM" | "INVALID_ORDER" | "INVALID_OWNER" | "INVALID_PATH" | "INVALID_PREPARATION" | "INVALID_PRODUCER" | "INVALID_REDIRECT" | "INVALID_SUBJECT" | "INVALID_TASK" | "INVALID_TEXT" | "INVALID_URLS" | "INVALID_WATCH" | "INVALID_WIDTH" | "INVALID_WIDTHS" | "NOT_BEGUN" | "NOT_BUILDING" | "OFFER_CONFLICT" | "ORIGINAL_NOT_FOUND" | "OVERLAPPING_MARKUP" | "PATH_CONTESTED" | "PATH_LEAVES_DESTINATION" | "PROFILE_NOT_FOUND" | "REFERENCE_NOT_FOUND" | "RENDERING_NOT_FOUND" | "RENDITION_FAILED" | "SOURCE_FINISHED" | "STAGE_NOT_READY" | "STALE_ATTEMPT" | "UNKNOWN_SEVERITY" | "UNREADABLE_IMAGE" | "UNREPRESENTABLE_ADDRESS" | "UNSUPPORTED_FORMAT" | "UNSUPPORTED_SOURCE_FORMAT" | "WORK_NOT_ACTIVE" | "WORK_NOT_CURRENT" | "WORK_NOT_PREPARED" };
+    error: { error: AppWideError | "DIRECTORY_MISSING" | "DIRECTORY_UNOBSERVABLE" | "DIRECTORY_UNSUPPORTED" | "INTERRUPT_DELIVERY_NOT_ACTIVE" | "INVALID_INPUT" | "INVALID_WATCH" };
   };
 };

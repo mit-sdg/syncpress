@@ -2,51 +2,70 @@
 
 ## Purpose
 
-Make smaller copies of a raster image in common formats without changing its
-shape or losing its motion.
+Validate raster image rendition policy, verify raster image bytes with EXIF
+orientation and animation facts, and produce deterministic resized and
+re-encoded renditions (with a required best-effort persistent rendition cache
+and exact original fallback), rather than assembling `<picture>` HTML or staging
+output paths.
 
 ## Principle
 
-Ada admits a readable image and receives the size a person sees, including its
-EXIF orientation. She asks for several widths and formats. Invalid settings are
-refused, larger widths are not upscaled, duplicate widths are removed, and the
-remaining widths are ordered from smallest to largest. Formats stay in their
-declared order, except that the source format is always last and always includes
-an exact copy of the source as a fallback. Animated output is made only in a
-format that preserves every frame, delay, and loop. Each result reports its
-actual dimensions, format, media type, extension, a stable suggested filename,
-whether it is the exact source fallback, exact bytes, and a SHA-256 digest of
-those bytes. Repeating the request changes nothing.
+Ada configures an image policy with widths `[480, 960, 1440]` and formats
+`["avif", "webp", "original"]`. She ingests a 1200x800 JPEG for one image
+subject and receives its EXIF-oriented dimensions and digest. Generating
+renditions produces AVIF and WebP offers at 480 and 960 pixels, a 480- and
+960-pixel JPEG offer, and the exact original JPEG bytes last as the fallback,
+never upscaling to 1440 and preserving every frame, delay, and loop when the
+source is animated. A later build reuses verified renditions from the persistent
+external cache without changing output bytes, while corrupt entries are
+regenerated and cache write failures never fail the build. Corrupt or
+unsupported bytes return status `invalid` without replacing a valid prior
+original; repeating unchanged requests reports no change.
 
 ## Types
 
 ```types
+external Subject
+  Opaque identity of the source image asset being transcoded.
+
 opaque Bytes
   A finite byte sequence; copied on input and output.
 
 opaque Format
-  One of `"avif"`, `"gif"`, `"jpeg"`, `"png"`, or `"webp"`.
-  An admitted source must be JPEG, PNG (including APNG), WebP, GIF, or AVIF; SVG, HEIC, TIFF, PDF, raw pixels, and every other format are unsupported.
+  One of `"avif"`, `"gif"`, `"jpeg"`, `"png"`, or `"webp"`. Admitted sources must decode as JPEG, PNG/APNG, WebP, GIF, or AVIF.
 
 opaque Widths
-  A dense list of positive safe integer requested displayed widths in pixels (`List<Number>`).
-  Width and height are positive whole pixel counts after EXIF orientation is applied (for a multi-frame image, height is one displayed frame's height, not stacked decoder height); a generated rendition has the requested width and `max(1, round(source height * width / source width))` height and is never cropped, padded, stretched, or enlarged.
+  An ordinary dense list of positive safe integer target displayed widths in pixels (`List<Number>`). Displayed dimensions apply EXIF orientation; generated height is `max(1, round(sourceHeight * width / sourceWidth))` with no cropping, padding, stretching, or upscaling.
 
 opaque Formats
-  A dense list of requested output formats (`List<Format | "jpg" | "original">`), including the JPEG alias `"jpg"` and source sentinel `"original"`.
+  An ordinary dense list of requested output formats (`List<Format | "jpg" | "original">`), where `"jpg"` aliases `"jpeg"` and `"original"` names the source format sentinel.
 
 opaque Extension
-  One of `"avif"`, `"gif"`, `"jpg"`, `"png"`, or `"webp"`—the canonical suffix without a dot (`avif` -> `avif`, `gif` -> `gif`, `jpeg` -> `jpg`, `png` -> `png`, `webp` -> `webp`).
+  One of `"avif"`, `"gif"`, `"jpg"`, `"png"`, or `"webp"`.
 
 opaque MediaType
-  One of `"image/avif"`, `"image/gif"`, `"image/jpeg"`, `"image/png"`, or `"image/webp"` corresponding to each canonical `Format`.
+  One of `"image/avif"`, `"image/gif"`, `"image/jpeg"`, `"image/png"`, or `"image/webp"`.
+
+opaque PolicyStatus
+  One of `"configured"` or `"invalid"`.
+
+opaque IngestStatus
+  One of `"ingested"` or `"invalid"`.
+
+opaque GenerateStatus
+  One of `"generated"` or `"failed"`.
 ```
 
 ## State
 
 ```state
+a Policy with
+  a configured Flag
+  an optional widths Widths
+  an optional formats Formats
+
 a set of Originals with
-  a subject String
+  a unique subject Subject
   a content Bytes
   a digest String
   a format Format
@@ -70,84 +89,99 @@ a set of Renditions with
   a name String
   a mediaType MediaType
   a fallback Flag
+  unique original and width and format
 
-Rule: rendition-keys: At most one Original exists per Subject, and at most one Rendition exists per Original, width, and Format.
-Rule: digests-identities-and-filenames: A subject is a well-formed Unicode string identifying an admitted image; digests are lowercase 64-character hexadecimal SHA-256 digests of admitted source or rendition bytes (the exact original fallback has the original digest); Original identity is a deterministic unambiguous encoding of `(subject, source digest)` and Rendition identity of `(original, width, format, rendition digest)` without delimiter collisions; a rendition's suggested filename `name` is `<digest>.<extension>`, derived only from intrinsic rendition facts and not a path, address, claim, or publication decision.
-Rule: memoization-and-concurrency: A realization may memoize derived bytes across instances scoped to source content, requested width and format, rendering recipe, and codec versions, verifying cached bytes with the same format, dimension, full decoding, and animation checks as newly generated bytes, regenerating missing/corrupt/inaccessible entries without failing on cache write errors, without replacing source validation or retaining Originals/Renditions as concept state, and keeping the exact original fallback as a copy of admitted bytes; independent renditions may run concurrently in a bounded worker pool without affecting query order, and after a failure generation waits for already-started work to settle before refusing without committing a partial rendition set.
+Rule: stable-identities-and-names: Digests are lowercase 64-character SHA-256 hex of exact bytes; Original identity is deterministically derived from `(subject, digest)` and Rendition identity from `(original, width, format, digest)`; suggested filename `name` is `<digest>.<extension>`.
+Rule: rendition-order-and-fallback: Non-upscaled widths deduplicate and ascend; alternative formats come first in declared order, followed by the source-format group ending with the exact original bytes (`fallback: true`) at displayed source dimensions; animated outputs omit formats that cannot preserve animation.
+Rule: transparent-cache-and-concurrency: Derived non-fallback renditions up to 64 MiB must use a persistent external rendition cache across builds and instances (stored outside the project and output directories under the OS user cache directory or an absolute environment override), keyed by exact source bytes digest, target width, target format, rendering recipe, and codec versions. Cache reads must verify cached bytes with full decode, EXIF/dimension, format, and animation checks before reuse, transparently regenerating missing, unreadable, or corrupt entries. Cache writes are strictly best-effort (atomic write-and-rename, skipped above 64 MiB): write failures never fail `generateRenditions` and are never a build acknowledgement or completion condition. Concurrent rendition workers must all settle before returning any failure without partial commits.
 ```
 
 ## Actions
 
 ```actions
-ingest(subject: String, content: Bytes) : returns (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag, changed: Flag)
-  where subject is not well-formed text
+configurePolicy (widths: Widths, formats: Formats) : returns (status: PolicyStatus, changed?: Flag, code?: String, detail?: String)
+  where widths is not an ordinary dense list of positive safe integers
   then
-    refuses INVALID_SUBJECT "An image subject must be well-formed text."
-  where content has no readable image metadata or all pixels cannot be decoded
+    leave Policy unchanged and set status to invalid with code INVALID_WIDTHS and detail
+    returns status, changed, code, detail
+  where widths is valid and formats is not an ordinary dense list of supported available format names
   then
-    refuses UNREADABLE_IMAGE "These bytes are not a fully readable image."
-  where content is readable but its source format is unsupported
+    leave Policy unchanged and set status to invalid with code UNSUPPORTED_FORMAT and detail
+    returns status, changed, code, detail
+  where widths and formats are valid and Policy is configured with the exact same normalized widths and formats
   then
-    refuses UNSUPPORTED_SOURCE_FORMAT "The source image format is not supported."
-  where an original has subject and the same exact content
+    retain Policy unchanged with status configured and changed false
+    returns status, changed, code, detail
+  where widths and formats are valid and Policy is unconfigured or holds different normalized widths or formats
   then
-    produce that original with its facts and changed false
-    returns original, digest, format, width, height, animated, changed
-  where content is a supported readable image and differs
-  then
-    remove any original for subject and all of its renditions
-    add an original with copied content, its digest, displayed dimensions, format, and animation facts
-    returns original, digest, format, width, height, animated, changed
+    store copied normalized widths and formats on Policy with configured true and set status configured and changed true
+    returns status, changed, code, detail
 
-generateRenditions(original: Original, widths: Widths, formats: Formats) : returns (original: Original, count: Number, derived: Number, changed: Flag)
-  where original is absent
+ingest (subject: Subject, content: Bytes) : returns (status: IngestStatus, original?: Original, digest?: String, format?: Format, width?: Number, height?: Number, animated?: Flag, changed?: Flag, code?: String, detail?: String)
+  where content is not Bytes
   then
-    refuses ORIGINAL_NOT_FOUND "There is no such image."
-  where widths is not a dense list of positive safe integers
+    refuses INGEST_INVALID_CONTENT "Image content must be bytes."
+  where content is Bytes and has unreadable metadata or its pixels cannot be decoded in full
   then
-    refuses INVALID_WIDTHS "Widths must be positive safe integers."
-  where formats is not a dense list of supported available format names
+    leave Originals and Renditions unchanged and set status to invalid with code UNREADABLE_IMAGE and detail
+    returns status, original, digest, format, width, height, animated, changed, code, detail
+  where content is readable Bytes and decodes to an unsupported source format
   then
-    refuses UNSUPPORTED_FORMAT "A rendition format is unsupported or unavailable."
-  where its renditions already equal the normalized requested set and exact original fallback
+    leave Originals and Renditions unchanged and set status to invalid with code UNSUPPORTED_SOURCE_FORMAT and detail
+    returns status, original, digest, format, width, height, animated, changed, code, detail
+  where content is a valid supported raster image and an Original exists for subject with the exact same content bytes
   then
-    produce original, the final rendition count, the non-fallback rendition count, and changed false
-    returns original, count, derived, changed
-  where producing or verifying any planned rendition fails
+    retain that Original and its Renditions unchanged with status ingested and changed false
+    returns status, original, digest, format, width, height, animated, changed, code, detail
+  where content is a valid supported raster image and no Original for subject matches those exact bytes
   then
-    leave every existing rendition unchanged
-    refuses RENDITION_FAILED "A requested image rendition could not be produced."
-  where the planned rendition set differs and every rendition succeeds
-  then
-    atomically replace its renditions in normalized format and width order, with the original format last
-    returns original, count, derived, changed
+    remove any prior Original and Renditions for subject, store copied content with digest, EXIF-oriented dimensions, format, and animation facts, and set status ingested and changed true
+    returns status, original, digest, format, width, height, animated, changed, code, detail
 
-removeSource(subject: String) : returns (subject: String, count: Number)
-  where subject is not well-formed text
+generateRenditions (original: Original) : returns (status: GenerateStatus, original: Original, count?: Number, derived?: Number, changed?: Flag, code?: String, detail?: String)
+  where Policy has configured false
   then
-    refuses INVALID_SUBJECT "An image subject must be well-formed text."
+    refuses GENERATE_POLICY_NOT_CONFIGURED "An image rendition policy must be configured first."
+  where Policy has configured true and original is not in Originals
+  then
+    refuses GENERATE_ORIGINAL_NOT_FOUND "There is no such ingested image."
+  where Policy is configured, original is in Originals, and original's Renditions already match the planned set for the current Policy and exact original fallback
+  then
+    retain existing Renditions with status generated, total count, non-fallback derived count, and changed false
+    returns status, original, count, derived, changed, code, detail
+  where Policy is configured, original is in Originals, the planned set differs, and encoding or verifying any planned rendition fails
+  then
+    settle started work, leave existing Renditions unchanged, and set status to failed with code RENDITION_FAILED and detail
+    returns status, original, count, derived, changed, code, detail
+  where Policy is configured, original is in Originals, the planned set differs, and every planned rendition succeeds
+  then
+    atomically replace original's Renditions in normalized format and width order with the exact original fallback last and set status generated with count, derived, and changed true
+    returns status, original, count, derived, changed, code, detail
+
+removeSource (subject: Subject) : returns (subject: Subject, count: Number)
   where true
   then
-    remove its original and renditions if present and return whether one original was removed
+    remove any Original for subject and all of its Renditions, returning 1 if removed or 0 otherwise as count
     returns subject, count
 ```
 
 ## Queries
 
 ```queries
-_original (subject: String) : optional (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag)
-  Returns no row for an unknown or non-Text Subject.
+_policy () : optional (widths: Widths, formats: Formats)
+  answers copies of the configured widths and formats
+  answers no row before configurePolicy succeeds
+
+_original (subject: Subject) : optional (original: Original, digest: String, format: Format, width: Number, height: Number, animated: Flag)
+  answers the admitted Original facts for subject
+  answers no row when subject has no Original
 
 _renditions (original: Original) : many (rendition: Rendition, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: String, extension: Extension, name: String, mediaType: MediaType, fallback: Flag, content: Bytes)
-  Returns no rows for an unknown, malformed, replaced, or released Original.
-  Returns a fresh copy of each row's `content`. `order` starts at zero.
-  Alternative formats come first in first-declared order after aliases and
-  duplicates are merged; their non-upscaled widths ascend. The source-format
-  group comes last and ends with the exact original fallback at the displayed
-  source dimensions. Every rendition generation has this fallback. The source-format group
-  also contains each requested smaller width that can preserve animation.
+  answers every Rendition of original with independent copied Bytes
+  answers no rows when original is unknown, replaced, or has no generated renditions
+  orders rows by order in ascending numeric order (alternative formats first, source format last, exact original fallback final)
 
 _rendition (rendition: Rendition) : optional (original: Original, width: Number, height: Number, format: Format, animated: Flag, order: Number, digest: String, extension: Extension, name: String, mediaType: MediaType, fallback: Flag)
-  Returns no row for an unknown, malformed, replaced, or released Rendition.
-  Replacing or releasing its Original removes the Rendition from lookup.
+  answers metadata for an exact Rendition identity without exposing bytes
+  answers no row when rendition is unknown or its Original was replaced or removed
 ```

@@ -1,55 +1,33 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-const INVALID_LOCATION = "A location must be well-formed, non-empty text.";
 const LOCATION_MISSING = "This required directory is missing.";
 const LOCATION_NOT_DIRECTORY = "This required location must be a directory that is not a symbolic link.";
 const LOCATION_UNRESOLVABLE = "This location could not be resolved.";
-const NOT_GROUNDED = "No base directory has been grounded.";
 
-export class InvalidLocation extends Error {
+export class EstablishInvalidLocation extends Error {
   constructor() {
-    super(INVALID_LOCATION);
-    this.name = "InvalidLocation";
+    super("A base directory path must be well-formed, nonempty text.");
+    this.name = "EstablishInvalidLocation";
   }
 }
 
-class UnresolvableHostPath extends Error {}
-
-export class NotGrounded extends Error {
+export class InspectInvalidLocation extends Error {
   constructor() {
-    super(NOT_GROUNDED);
-    this.name = "NotGrounded";
+    super("A location name and path must be well-formed, nonempty text.");
+    this.name = "InspectInvalidLocation";
   }
 }
 
 type Base = { path: string; real: string };
-type BaseResult = {
-  status: "problem" | "grounded";
-  path?: string;
-  real?: string;
-  code?: string;
-  detail?: string;
-};
+type ProblemCode = "LOCATION_MISSING" | "LOCATION_NOT_DIRECTORY" | "LOCATION_UNRESOLVABLE";
+type BaseResult = { status: "grounded" | "problem"; path?: string; real?: string; code?: ProblemCode; detail?: string };
+type Place = { place: string; path: string; real: string; contained: boolean; resolved: boolean };
 type PlaceResult = {
-  status: "problem" | "admitted";
-  place?: string;
-  path?: string;
-  real?: string;
-  contained?: boolean;
-  resolved?: boolean;
-  code?: string;
-  detail?: string;
+  status: "admitted" | "problem"; place?: string; path?: string; real?: string; contained?: boolean; resolved?: boolean;
+  code?: ProblemCode | "BASE_NOT_GROUNDED"; detail?: string;
 };
-type PlaceRecord = {
-  place: string;
-  name: string;
-  request: string;
-  path: string;
-  real: string;
-  contained: boolean;
-  resolved: boolean;
-};
+type PlaceRecord = Place & { name: string };
 
 function isLocationText(value: unknown): value is string {
   return typeof value === "string" && value !== "" && value.isWellFormed();
@@ -61,17 +39,22 @@ function errorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-/** The path with every resolvable symbolic link replaced, keeping absent trailing segments literal. */
+/** Resolve existing ancestors, keeping only genuinely absent trailing segments. */
 async function realPath(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch (error) {
-    const code = errorCode(error);
-    if (code !== "ENOENT" && code !== "ENOTDIR") throw new UnresolvableHostPath();
+  const missing: string[] = [];
+  let ancestor = path;
+  for (;;) {
+    try {
+      await lstat(ancestor);
+      break;
+    } catch (error) {
+      const parent = dirname(ancestor);
+      if (errorCode(error) !== "ENOENT" || parent === ancestor) throw error;
+      missing.push(basename(ancestor));
+      ancestor = parent;
+    }
   }
-
-  const parent = dirname(path);
-  return parent === path ? path : join(await realPath(parent), basename(path));
+  return join(await realpath(ancestor), ...missing.reverse());
 }
 
 function contains(parent: string, child: string): boolean {
@@ -83,20 +66,27 @@ function placeIdentity(name: string): string {
   return `place:${JSON.stringify(name)}`;
 }
 
-/** Record wanted host locations, ground one base, and settle containment before anything is read. */
+/** Ground a host base and observe location containment and overlap. */
 export class LocatingConcept {
-  readonly #requests = new Map<string, string>();
   #base: Base | undefined;
   readonly #places = new Map<string, PlaceRecord>();
+  #pending: Promise<void> = Promise.resolve();
 
-  recordRequest({ name, path }: { name: string; path: string }) {
-    if (!isLocationText(name) || !isLocationText(path)) throw new InvalidLocation();
-    this.#requests.set(name, path);
-    return { name, path };
+  constructor() {}
+
+  // Serialize base changes and admissions across filesystem awaits.
+  #observe<Result>(operation: () => Promise<Result>): Promise<Result> {
+    const result = this.#pending.then(operation);
+    this.#pending = result.then(() => {}, () => {});
+    return result;
   }
 
-  async establishBase({ path }: { path: string }): Promise<BaseResult> {
-    if (!isLocationText(path)) throw new InvalidLocation();
+  establishBase({ path }: { path: string }): Promise<BaseResult> {
+    return this.#observe(() => this.#establish(path));
+  }
+
+  async #establish(path: string): Promise<BaseResult> {
+    if (!isLocationText(path)) throw new EstablishInvalidLocation();
     const absolute = resolve(path);
 
     let status: Awaited<ReturnType<typeof lstat>>;
@@ -115,7 +105,7 @@ export class LocatingConcept {
 
     let real: string;
     try {
-      real = await realPath(absolute);
+      real = await realpath(absolute);
     } catch {
       return { status: "problem" as const, code: "LOCATION_UNRESOLVABLE", detail: LOCATION_UNRESOLVABLE };
     }
@@ -126,13 +116,14 @@ export class LocatingConcept {
     return { status: "grounded" as const, path: absolute, real };
   }
 
-  async inspectLocation({ name, path }: { name: string; path: string }): Promise<PlaceResult> {
-    const base = this.#base;
-    if (base === undefined) throw new NotGrounded();
-    if (!isLocationText(name) || !isLocationText(path)) throw new InvalidLocation();
+  inspectLocation({ name, path }: { name: string; path: string }): Promise<PlaceResult> {
+    return this.#observe(() => this.#inspect(name, path));
+  }
 
-    const existing = this.#places.get(name);
-    if (existing !== undefined && existing.request === path) return this.#answer(existing);
+  async #inspect(name: string, path: string): Promise<PlaceResult> {
+    const base = this.#base;
+    if (base === undefined) return { status: "problem", code: "BASE_NOT_GROUNDED", detail: "No base directory has been grounded." };
+    if (!isLocationText(name) || !isLocationText(path)) throw new InspectInvalidLocation();
 
     const absolute = resolve(base.path, path);
     let real: string;
@@ -141,10 +132,12 @@ export class LocatingConcept {
     } catch {
       return { status: "problem" as const, code: "LOCATION_UNRESOLVABLE", detail: LOCATION_UNRESOLVABLE };
     }
+    const existing = this.#places.get(name);
+    if (existing?.path === absolute && existing.real === real) return this.#answer(existing);
+
     const record: PlaceRecord = {
       place: placeIdentity(name),
       name,
-      request: path,
       path: absolute,
       real,
       contained: contains(base.path, absolute),
@@ -161,11 +154,6 @@ export class LocatingConcept {
   #record(place: string): PlaceRecord | undefined {
     for (const record of this.#places.values()) if (record.place === place) return record;
     return undefined;
-  }
-
-  _requested({ name }: { name: string }): { path: string }[] {
-    const path = this.#requests.get(name);
-    return path === undefined ? [] : [{ path }];
   }
 
   _base(): { path: string; real: string }[] {

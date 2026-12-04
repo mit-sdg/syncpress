@@ -1,3 +1,3 @@
-import { runExecutable } from "./compositions/sessions.ts";
+import { runExecutable } from "./compositions/session-hosts.ts";
 
 await runExecutable();

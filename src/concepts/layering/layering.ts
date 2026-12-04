@@ -1,33 +1,46 @@
-const RANK_TAKEN = "This record already has a contribution at this rank.";
-const NO_SUCH_LAYER = "This record has no contribution at this rank.";
+import { isProxy } from "node:util/types";
+
 const INVALID_RANK = "A layer rank must be a finite number.";
-const INVALID_VALUES = "A layer contribution must be a finite JSON-like record.";
 
-export class RankTaken extends Error {
+export class ContributeRankTaken extends Error {
   constructor() {
-    super(RANK_TAKEN);
-    this.name = "RankTaken";
+    super("This subject already has a layer at this rank.");
+    this.name = "ContributeRankTaken";
   }
 }
 
-export class NoSuchLayer extends Error {
+export class WithdrawNoSuchLayer extends Error {
   constructor() {
-    super(NO_SUCH_LAYER);
-    this.name = "NoSuchLayer";
+    super("This subject has no layer at this rank.");
+    this.name = "WithdrawNoSuchLayer";
   }
 }
 
-export class InvalidRank extends Error {
+export class ContributeInvalidRank extends Error {
   constructor() {
     super(INVALID_RANK);
-    this.name = "InvalidRank";
+    this.name = "ContributeInvalidRank";
   }
 }
 
-export class InvalidValues extends Error {
+export class WithdrawInvalidRank extends Error {
   constructor() {
-    super(INVALID_VALUES);
-    this.name = "InvalidValues";
+    super(INVALID_RANK);
+    this.name = "WithdrawInvalidRank";
+  }
+}
+
+export class ContributeInvalidValues extends Error {
+  constructor() {
+    super("A layer contribution must be a finite JSON-like mapping.");
+    this.name = "ContributeInvalidValues";
+  }
+}
+
+export class SetInvalidLayers extends Error {
+  constructor() {
+    super("Layers must be a dense list of distinct finite ranks with valid mappings.");
+    this.name = "SetInvalidLayers";
   }
 }
 
@@ -40,11 +53,11 @@ type Resolution = { values: LayerValues; origins: Map<string, Origin> };
 type ReadResult = { present: true; value: LayerValue } | { present: false };
 
 function invalidValues(): never {
-  throw new InvalidValues();
+  throw new ContributeInvalidValues();
 }
 
-function normalizeRank(rank: unknown): number {
-  if (typeof rank !== "number" || !Number.isFinite(rank)) throw new InvalidRank();
+function normalizeRank(rank: unknown, Refusal: new () => Error): number {
+  if (typeof rank !== "number" || !Number.isFinite(rank)) throw new Refusal();
   return Object.is(rank, -0) ? 0 : rank;
 }
 
@@ -58,12 +71,16 @@ function defineValue(record: LayerValues, key: string, value: LayerValue): void 
 }
 
 function normalizeValue(value: unknown, active = new Set<object>()): LayerValue {
-  if (value === null || typeof value === "boolean" || typeof value === "string") return value;
+  if (value === null || typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    if (!value.isWellFormed()) invalidValues();
+    return value;
+  }
   if (typeof value === "number") {
     if (!Number.isFinite(value)) invalidValues();
     return Object.is(value, -0) ? 0 : value;
   }
-  if (typeof value !== "object" || active.has(value)) invalidValues();
+  if (typeof value !== "object" || isProxy(value) || active.has(value)) invalidValues();
 
   active.add(value);
   try {
@@ -86,6 +103,7 @@ function normalizeValue(value: unknown, active = new Set<object>()): LayerValue 
     const keys = Reflect.ownKeys(value);
     if (keys.some((key) => typeof key !== "string")) invalidValues();
     for (const key of keys as string[]) {
+      if (!key.isWellFormed()) invalidValues();
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) invalidValues();
       defineValue(normalized, key, normalizeValue(descriptor.value, active));
@@ -102,8 +120,8 @@ function normalizeValues(values: unknown): LayerValues {
     if (!isMapping(normalized)) invalidValues();
     return normalized;
   } catch (error) {
-    if (error instanceof InvalidValues) throw error;
-    throw new InvalidValues();
+    if (error instanceof ContributeInvalidValues) throw error;
+    throw new ContributeInvalidValues();
   }
 }
 
@@ -125,15 +143,14 @@ function isMapping(value: unknown): value is LayerValues {
   return prototype === Object.prototype || prototype === null;
 }
 
-function copyPath(path: readonly string[]): string[] | undefined {
+function copyDenseList(input: unknown): unknown[] | undefined {
   try {
-    if (!Array.isArray(path) || Object.getPrototypeOf(path) !== Array.prototype) return undefined;
-    const ownKeys = Reflect.ownKeys(path);
-    if (ownKeys.length !== path.length + 1 || ownKeys.some((key) => typeof key !== "string")) return undefined;
-    const copy: string[] = [];
-    for (let index = 0; index < path.length; index += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(path, String(index));
-      if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor) || typeof descriptor.value !== "string") {
+    if (!Array.isArray(input) || isProxy(input) || Object.getPrototypeOf(input) !== Array.prototype) return undefined;
+    if (Reflect.ownKeys(input).length !== input.length + 1) return undefined;
+    const copy: unknown[] = [];
+    for (let index = 0; index < input.length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(input, String(index));
+      if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
         return undefined;
       }
       copy.push(descriptor.value);
@@ -142,6 +159,15 @@ function copyPath(path: readonly string[]): string[] | undefined {
   } catch {
     return undefined;
   }
+}
+
+function copyPath(path: readonly string[]): string[] | undefined {
+  const copy = copyDenseList(path);
+  return copy?.every((key): key is string => typeof key === "string" && key.isWellFormed()) ? copy : undefined;
+}
+
+function compareKey(left: string, right: string): number {
+  return Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
 }
 
 function pathKey(path: readonly string[]): string {
@@ -163,7 +189,7 @@ function leafPaths(value: LayerValue, prefix: string[] = [], paths: string[][] =
     if (prefix.length > 0) paths.push(prefix);
     return paths;
   }
-  const keys = Object.keys(value);
+  const keys = Object.keys(value).sort(compareKey);
   if (keys.length === 0 && prefix.length > 0) paths.push(prefix);
   for (const key of keys) leafPaths(value[key]!, [...prefix, key], paths);
   return paths;
@@ -221,14 +247,16 @@ function layerIdentity(subject: string, rank: number): string {
 }
 
 /** Resolve ranked configuration layers and retain provenance for every effective path. */
-export class LayeringConcept {
-  readonly #layers = new Map<string, Map<number, LayerRecord>>();
+export class LayeringConcept<Subject extends string = string> {
+  readonly #layers = new Map<Subject, Map<number, LayerRecord>>();
 
-  contribute({ subject, rank, values }: { subject: string; rank: number; values: unknown }) {
-    const normalizedRank = normalizeRank(rank);
+  constructor() {}
+
+  contribute({ subject, rank, values }: { subject: Subject; rank: number; values: unknown }) {
+    const normalizedRank = normalizeRank(rank, ContributeInvalidRank);
     const normalizedValues = normalizeValues(values);
     const layers = this.#layers.get(subject) ?? new Map<number, LayerRecord>();
-    if (layers.has(normalizedRank)) throw new RankTaken();
+    if (layers.has(normalizedRank)) throw new ContributeRankTaken();
 
     const layer = layerIdentity(subject, normalizedRank);
     layers.set(normalizedRank, { layer, rank: normalizedRank, values: normalizedValues });
@@ -236,41 +264,73 @@ export class LayeringConcept {
     return { layer };
   }
 
-  withdraw({ subject, rank }: { subject: string; rank: number }) {
-    const normalizedRank = normalizeRank(rank);
+  setLayers({ subject, layers }: { subject: Subject; layers: unknown }) {
+    const list = copyDenseList(layers);
+    if (list === undefined) throw new SetInvalidLayers();
+
+    const replacement = new Map<number, LayerRecord>();
+    for (const input of list) {
+      if (typeof input !== "object" || input === null || isProxy(input) ||
+          !isMapping(input) || Reflect.ownKeys(input).length !== 2) throw new SetInvalidLayers();
+      const rankProperty = Object.getOwnPropertyDescriptor(input, "rank");
+      const valuesProperty = Object.getOwnPropertyDescriptor(input, "values");
+      if (!rankProperty?.enumerable || !("value" in rankProperty) ||
+          !valuesProperty?.enumerable || !("value" in valuesProperty)) throw new SetInvalidLayers();
+
+      const rank = normalizeRank(rankProperty.value, SetInvalidLayers);
+      if (replacement.has(rank)) throw new SetInvalidLayers();
+      let values: LayerValues;
+      try {
+        values = normalizeValues(valuesProperty.value);
+      } catch {
+        throw new SetInvalidLayers();
+      }
+      replacement.set(rank, { layer: layerIdentity(subject, rank), rank, values });
+    }
+
+    this.#layers.set(subject, replacement);
+    return { subject, count: replacement.size };
+  }
+
+  withdraw({ subject, rank }: { subject: Subject; rank: number }) {
+    const normalizedRank = normalizeRank(rank, WithdrawInvalidRank);
     const layers = this.#layers.get(subject);
     const record = layers?.get(normalizedRank);
-    if (record === undefined) throw new NoSuchLayer();
+    if (record === undefined) throw new WithdrawNoSuchLayer();
     layers!.delete(normalizedRank);
-    if (layers!.size === 0) this.#layers.delete(subject);
     return { layer: record.layer };
   }
 
-  clear({ subject }: { subject: string }) {
+  clear({ subject }: { subject: Subject }) {
     const count = this.#layers.get(subject)?.size ?? 0;
     this.#layers.delete(subject);
     return { subject, count };
   }
 
-  _resolved({ subject }: { subject: string }): { values: LayerValues } {
+  _present({ subject }: { subject: Subject }): { count: number }[] {
+    const layers = this.#layers.get(subject);
+    return layers === undefined ? [] : [{ count: layers.size }];
+  }
+
+  _resolved({ subject }: { subject: Subject }): { values: LayerValues } {
     return { values: cloneValues(this.#resolve(subject).values) };
   }
 
-  _value({ subject, path }: { subject: string; path: readonly string[] }): { value: LayerValue }[] {
+  _value({ subject, path }: { subject: Subject; path: readonly string[] }): { value: LayerValue }[] {
     const normalizedPath = copyPath(path);
     if (normalizedPath === undefined) return [];
     const read = readAt(this.#resolve(subject).values, normalizedPath);
     return read.present ? [{ value: cloneValue(read.value) }] : [];
   }
 
-  _flag({ subject, path, otherwise }: { subject: string; path: readonly string[]; otherwise: boolean }): { value: boolean } {
+  _flag({ subject, path, otherwise }: { subject: Subject; path: readonly string[]; otherwise: boolean }): { value: boolean } {
     const normalizedPath = copyPath(path);
     if (normalizedPath === undefined) return { value: otherwise };
     const read = readAt(this.#resolve(subject).values, normalizedPath);
     return { value: read.present && typeof read.value === "boolean" ? read.value : otherwise };
   }
 
-  _equal({ subject, path, value }: { subject: string; path: readonly string[]; value: unknown }): { present: boolean; equal: boolean } {
+  _equal({ subject, path, value }: { subject: Subject; path: readonly string[]; value: unknown }): { present: boolean; equal: boolean } {
     const normalizedPath = copyPath(path);
     if (normalizedPath === undefined) return { present: false, equal: false };
     const read = readAt(this.#resolve(subject).values, normalizedPath);
@@ -282,14 +342,14 @@ export class LayeringConcept {
     }
   }
 
-  _origin({ subject, path }: { subject: string; path: readonly string[] }): { rank: number; layer: string }[] {
+  _origin({ subject, path }: { subject: Subject; path: readonly string[] }): { rank: number; layer: string }[] {
     const normalizedPath = copyPath(path);
     if (normalizedPath === undefined || normalizedPath.length === 0) return [];
     const origin = this.#resolve(subject).origins.get(pathKey(normalizedPath));
     return origin === undefined ? [] : [{ rank: origin.layer.rank, layer: origin.layer.layer }];
   }
 
-  _leafOrigins({ subject }: { subject: string }): { path: string[]; rank: number; layer: string }[] {
+  _leafOrigins({ subject }: { subject: Subject }): { path: string[]; rank: number; layer: string }[] {
     const resolution = this.#resolve(subject);
     return leafPaths(resolution.values).map((path) => {
       const origin = resolution.origins.get(pathKey(path))!;
@@ -297,15 +357,15 @@ export class LayeringConcept {
     });
   }
 
-  _layers({ subject }: { subject: string }): { layer: string; rank: number; values: LayerValues }[] {
+  _layers({ subject }: { subject: Subject }): { layer: string; rank: number; values: LayerValues }[] {
     return this.#ordered(subject).map(({ layer, rank, values }) => ({ layer, rank, values: cloneValues(values) }));
   }
 
-  #ordered(subject: string): LayerRecord[] {
+  #ordered(subject: Subject): LayerRecord[] {
     return [...(this.#layers.get(subject)?.values() ?? [])].sort((left, right) => left.rank - right.rank);
   }
 
-  #resolve(subject: string): Resolution {
+  #resolve(subject: Subject): Resolution {
     let values: LayerValues = {};
     const origins = new Map<string, Origin>();
     for (const layer of this.#ordered(subject)) values = mergeMappings(values, layer.values, layer, origins, []);

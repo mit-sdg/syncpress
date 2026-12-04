@@ -72,9 +72,9 @@ test("composition asks concepts for host work instead of doing it", async () => 
 
 test("reaction names retain their composition module", () => {
   const names = inspectAssembly(assembleSyncpress()).app.reactions.map(({ name }) => name);
-  expect(names).toContain("fullSite.endpoints.AdvanceSiteBuild");
-  expect(names).toContain("fullSite.render.SettledLayoutsStagePageOutput");
-  expect(names).toContain("fullSite.deployment.ActivatedSitemapWorkSnapshotsUrls");
+  expect(names).toContain("fullSite.build.ReadSiteSummary");
+  expect(names).toContain("fullSite.rendering.SettledLayoutScansStagePages");
+  expect(names).toContain("fullSite.deployment.ClaimRedirectRoutes");
   expect(names.some((name) => /^fullSite\.[A-Z]/u.test(name))).toBe(false);
 });
 
@@ -87,8 +87,8 @@ test("computations perform no host effects", async () => {
   }
 });
 
-test("Deploying owns preparation state but no generated document formats", async () => {
-  const source = await readFile(join(root, "src", "concepts", "deploying", "deploying.ts"), "utf8");
+test("Manifesting owns output intentions but no generated document formats", async () => {
+  const source = await readFile(join(root, "src", "concepts", "manifesting", "manifesting.ts"), "utf8");
   expect(source).not.toMatch(/<!doctype|<feed\b|<urlset\b|syncpress-pagination-items|atomTimestamp|xmlEscape|htmlEscape/);
 });
 

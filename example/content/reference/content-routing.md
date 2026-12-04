@@ -27,7 +27,7 @@ build:
 
 The front-matter root must be a mapping with unique string keys. Syncpress accepts normalized JSON-like YAML values. It rejects custom tags, timestamp values, unsafe integers, non-finite numbers, malformed aliases, duplicate keys, and unclosed headers. Invalid front matter is a build error.
 
-Resolved defaults and front matter form `page.data`. Front matter wins when the same path was supplied by a default.
+Resolved defaults and front matter form `page.data`. Sources supplies the matching default layers and front matter together. Layering resolves them as one document: front matter wins when the same path was supplied by a default, and inspection reports the winning layer and rank for each leaf.
 
 ## Reserved build controls
 
@@ -53,13 +53,13 @@ content/about/index.md           → /about/
 content/api/client.md            → /api/client/
 ```
 
-Directory routes emit `index.html`. A canonical file route such as `/404.html` emits that file directly. Explicit routes must be canonical and site-relative. Route collisions and invalid route forms are build errors.
+Directory routes emit `index.html`. A canonical file route such as `/404.html` emits that file directly. Explicit routes must be canonical and site-relative. Route collisions report `ADDRESS_TAKEN` (formerly `ROUTE_COLLISION`) and identify the competing owner when available. Invalid route forms report `INVALID_ADDRESS`.
 
 Front matter maps `content/about.md` to `/internals/` and the [not-found page](../not-found.html) to `/404.html`.
 
 ## Markdown and verbatim bodies
 
-The `markdown` profile fills body Liquid and then converts Markdown to HTML. The `verbatim` profile fills Liquid but retains authored HTML as HTML. Both profiles use the same layouts and reference processing.
+The `markdown` profile fills body Liquid and then converts Markdown to HTML. The `verbatim` profile fills Liquid but retains authored HTML as HTML. Both profiles use the same layouts and reference processing. A failed template, conversion, or reference step aborts that page's output attempt. Other pages can still finish and report their own failures; any error blocks publication of the entire build.
 
 The [verbatim HTML example](../legal.html) demonstrates that authored tags remain markup while interpolated Liquid data remains escaped.
 
@@ -71,4 +71,4 @@ For this documentation, `/reference/content-routing/` is projected as `/syncpres
 
 ## Output ownership
 
-Every page, copied asset, public file, generated rendition, redirect, and deployment artifact claims its output. Emitting rejects competing claims with a diagnostic that identifies the producers, and the build remains unreconciled.
+Routing owns canonical addresses. Manifesting owns output paths, including paths for files that have no route. A page's route can be valid while a public file or generated asset competes for the same output path. Competing output claims report `PATH_CONTESTED`; no producer wins by finishing first, and the destination is not installed.

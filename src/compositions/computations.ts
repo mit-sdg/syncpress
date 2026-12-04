@@ -1,7 +1,8 @@
-import { basename, dirname, join, resolve as resolveNative } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import picomatch from "picomatch";
-import { syncpressCommandComputations } from "./command-line.ts";
-import { deploymentComputations } from "./deployment-computations.ts";
+import { syncpressSessionComputations } from "./command-line.ts";
+import { atomFeedSource, cardAddress, cardSummary, cardTitle, feedEntryUpdated, paginationBodySource, redirectHtmlDocument, sitemapXmlSource, textOr } from "./deployment-computations.ts";
+import { policyComputations } from "./policy-computations.ts";
 
 type AddressKind = "relative" | "absolute" | "external" | "fragment";
 type ParsedAddress = { address: string; segments: string[]; directory: boolean };
@@ -68,7 +69,7 @@ function isText(value: unknown): value is string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    && Object.getPrototypeOf(value) === Object.prototype;
+    && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 }
 
 export function selectPageRendering(path: unknown, data: unknown): PageRenderingSelection {
@@ -122,21 +123,8 @@ function pathSegments(path: unknown): string[] | undefined {
   return typeof path === "string" && pathStatus(path) === "canonical" ? path.split("/") : undefined;
 }
 
-function relativePath(path: unknown, prefix: unknown): string | undefined {
-  if (typeof path !== "string" || pathStatus(path) !== "canonical" || !isDirectoryPath(prefix)) return undefined;
-  if (prefix === "") return path;
-  const beginning = `${prefix}/`;
-  return path.startsWith(beginning) ? path.slice(beginning.length) : undefined;
-}
-
 function joinPath(prefix: unknown, name: unknown): string | undefined {
   return isDirectoryPath(prefix) && isPathSegment(name) ? (prefix === "" ? name : `${prefix}/${name}`) : undefined;
-}
-
-function directoryPath(path: unknown): string | undefined {
-  if (typeof path !== "string" || pathStatus(path) !== "canonical") return undefined;
-  const separator = path.lastIndexOf("/");
-  return separator === -1 ? "" : path.slice(0, separator);
 }
 
 function encodeSegment(segment: string): string {
@@ -320,7 +308,7 @@ function retargetReference(replacement: unknown, original: unknown): string | un
 
 export function projectSiteUrl(base: unknown, target: unknown): string | undefined {
   const parsedBase = parseAddress(base);
-  if (parsedBase?.directory !== true || !isText(target) || !target.startsWith("/") || target.startsWith("//")) return undefined;
+  if (parsedBase?.directory !== true || !isText(target) || absoluteReferenceOutputPath(target) === undefined || !hasSafeReferenceSpelling(target)) return undefined;
   return parsedBase.address === "/" ? target : `${parsedBase.address.slice(0, -1)}${target}`;
 }
 
@@ -337,59 +325,39 @@ export function projectAbsoluteSiteUrl(base: unknown, origin: unknown, address: 
   }
 }
 
-const optional = (value: string | undefined): string | null => value ?? null;
+const textOrEmpty = (value: string | undefined): string => value ?? "";
 
-export function publicationTransactionPrefix(destination: unknown): string | null {
-  if (typeof destination !== "string" || destination === "" || !destination.isWellFormed()) return null;
-  const resolved = resolveNative(destination);
-  if (dirname(resolved) === resolved) return null;
-  return join(dirname(resolved), `.${basename(resolved)}.emitting-`);
+export function publicationTransactionPrefix(destination: unknown): string {
+  // Locating and Installing supply absolute native paths; never resolve an
+  // input against the process working directory from a pure computation.
+  if (!isText(destination) || !isAbsolute(destination) || destination.includes("\0")) return "";
+  const path = normalize(destination);
+  const name = basename(path);
+  return name === "" ? "" : join(dirname(path), `.${name}.installing-`);
 }
 
 /** Pure calculations available to portable Syncpress composition. */
 export const syncpressComputations = {
-  isTextValue: ({ value }: { value: unknown }) => typeof value === "string" && value.isWellFormed(),
-  isAbsentValue: ({ value }: { value: unknown }) => value === null || value === undefined,
   publicationTransactionPrefix: ({ destination }: { destination: unknown }) => publicationTransactionPrefix(destination),
-  deriveAddress: ({ path }: { path: unknown }) => optional(deriveAddress(path)),
-  addressOutputPath: ({ address }: { address: unknown }) => optional(addressOutputPath(address)),
-  outputPathAddress: ({ path }: { path: unknown }) => optional(outputPathAddress(path)),
-  retargetReference: ({ replacement, original }: { replacement: unknown; original: unknown }) =>
-    optional(retargetReference(replacement, original)),
-  projectSiteUrl: ({ base, target }: { base: unknown; target: unknown }) => optional(projectSiteUrl(base, target)),
-  projectAbsoluteSiteUrl: ({ base, origin, address }: { base: unknown; origin: unknown; address: unknown }) =>
-    optional(projectAbsoluteSiteUrl(base, origin, address)),
-  absoluteReferencePath: ({ target }: { target: unknown }) => optional(absoluteReferencePath(target)),
-  absoluteReferenceAddress: ({ target }: { target: unknown }) => optional(absoluteReferenceAddress(target)),
-  absoluteReferenceOutputPath: ({ target }: { target: unknown }) => optional(absoluteReferenceOutputPath(target)),
-  prospectiveLocalReferenceAddress: ({ sourcePath, target }: { sourcePath: unknown; target: unknown }) =>
-    optional(prospectiveLocalReferenceAddress(sourcePath, target)),
-  targetHasKind: ({ target, kind }: { target: unknown; kind: AddressKind }) => targetKind(target) === kind,
-  relativePath: ({ path, prefix }: { path: unknown; prefix: unknown }) => optional(relativePath(path, prefix)),
-  joinPath: ({ prefix, name }: { prefix: unknown; name: unknown }) => optional(joinPath(prefix, name)),
-  directoryPath: ({ path }: { path: unknown }) => optional(directoryPath(path)),
-  patternHasResult: ({ pattern, path, matched }: { pattern: unknown; path: unknown; matched: unknown }) => {
-    if (typeof matched !== "boolean") return false;
-    return portableGlobMatches(pattern, path) === matched;
-  },
-  pageRenderingSelectionHasValidity: ({ path, data, valid }: { path: unknown; data: unknown; valid: unknown }) =>
-    typeof valid === "boolean" && ("profile" in selectPageRendering(path, data)) === valid,
-  pageRenderingProfile: ({ path, data }: { path: unknown; data: unknown }) => {
-    const selection = selectPageRendering(path, data);
-    return "profile" in selection ? selection.profile : null;
-  },
-  pageRenderingTemplate: ({ path, data }: { path: unknown; data: unknown }) => {
-    const selection = selectPageRendering(path, data);
-    return "profile" in selection ? selection.template : null;
-  },
-  pageRenderingError: ({ path, data }: { path: unknown; data: unknown }) => {
-    const selection = selectPageRendering(path, data);
-    return "error" in selection ? selection.error : null;
-  },
-  pageRenderingErrorDetail: ({ path, data }: { path: unknown; data: unknown }) => {
-    const selection = selectPageRendering(path, data);
-    return "error" in selection ? selection.detail : null;
-  },
-  ...deploymentComputations,
-  ...syncpressCommandComputations,
+  deriveAddress: ({ path }: { path: string }) => textOrEmpty(deriveAddress(path)),
+  addressOutputPath: ({ address }: { address: string }) => textOrEmpty(addressOutputPath(address)),
+  outputPathAddress: ({ path }: { path: string }) => textOrEmpty(outputPathAddress(path)),
+  retargetReference: ({ replacement, original }: { replacement: string; original: string }) => textOrEmpty(retargetReference(replacement, original)),
+  projectSiteUrl: ({ base, target }: { base: string; target: string }) => textOrEmpty(projectSiteUrl(base, target)),
+  projectAbsoluteSiteUrl: ({ base, origin, address }: { base: string; origin: string; address: string }) => textOrEmpty(projectAbsoluteSiteUrl(base, origin, address)),
+  absoluteReferencePath: ({ target }: { target: string }) => textOrEmpty(absoluteReferencePath(target)),
+  absoluteReferenceAddress: ({ target }: { target: string }) => textOrEmpty(absoluteReferenceAddress(target)),
+  absoluteReferenceOutputPath: ({ target }: { target: string }) => textOrEmpty(absoluteReferenceOutputPath(target)),
+  prospectiveLocalReferenceAddress: ({ sourcePath, target }: { sourcePath: string; target: string }) => textOrEmpty(prospectiveLocalReferenceAddress(sourcePath, target)),
+  joinPath: ({ prefix, name }: { prefix: string; name: string }) => textOrEmpty(joinPath(prefix, name)),
+  ...syncpressSessionComputations,
+  ...policyComputations,
+  patternMatches: ({ pattern, path }: { pattern: string; path: string }) => portableGlobMatches(pattern, path) === true,
+  targetKind: ({ target }: { target: string }) => targetKind(target) ?? "relative",
+  pageSelectionValid: ({ path, data }: { path: string; data: unknown }) => "profile" in selectPageRendering(path, data),
+  selectPageProfile: ({ path, data }: { path: string; data: unknown }) => { const s = selectPageRendering(path, data); return "profile" in s ? s.profile : ""; },
+  pageSelectionError: ({ path, data }: { path: string; data: unknown }) => { const s = selectPageRendering(path, data); return "error" in s ? s.error : ""; },
+  pageSelectionErrorDetail: ({ path, data }: { path: string; data: unknown }) => { const s = selectPageRendering(path, data); return "error" in s ? s.detail : ""; },
+  selectPageTemplate: ({ data }: { data: unknown }) => { const value = isRecord(data) && isRecord(data.build) ? data.build.template : undefined; return isText(value) ? value : "page.html"; },
+  redirectHtmlDocument, atomFeedSource, cardAddress, cardSummary, cardTitle, feedEntryUpdated, paginationBodySource, sitemapXmlSource, textOr,
 };

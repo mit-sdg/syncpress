@@ -7,9 +7,46 @@ refactoring appear when documented behavior changes.
 
 ### Changed
 
-- Run on the stable `@mit-sdg/sync-engine` 1.2.0 release instead of
-  1.0.0-beta.16. Build output, diagnostics, the command line, and the
-  programmatic API are unchanged.
+- Run on the stable `@mit-sdg/sync-engine` 1.2.0 release instead of 1.0.0-beta.16.
+- **Breaking:** Redesign publication around per-page output attempts, a sealed
+  site manifest, and a separate installation result.
+- Require `site.yaml`, source roots, and the selected destination to be pairwise
+  disjoint. Report `OUTSIDE_PROJECT` for escaping configured places and
+  `OVERLAPPING_LOCATIONS` for overlap; explicit destinations may still be outside
+  the project. Separate empty argument errors (`INVALID_DIRECTORY`,
+  `INVALID_DESTINATION`, `INVALID_TARGET`) from malformed endpoint inputs
+  (`INVALID_INPUT`).
+- Report YAML and domain policy errors at their specific locations instead of
+  grouping them under `INVALID_CONFIGURATION`. Report `ADDRESS_TAKEN` instead of
+  `ROUTE_COLLISION` and preserve specific conversion, reference, and image errors.
+  Reject unknown keys in structured policy sections while keeping author data open.
+- Reject `date` values of `now` and `today` and computed Liquid filter selectors
+  with `UNSUPPORTED_TEMPLATE`.
+- Report `INSTALLATION_FAILED` with the underlying cause. Refuse stale destination
+  snapshots with `SNAPSHOT_MISMATCH` rather than overwriting newer output.
+- Return typed policy sections, including `markdown.headingIds`, in `BuildResult`.
+  Read `policy.deploy.redirects` by source route and `policy.deploy.pagination`
+  by series name instead of iterating record arrays. Inspection exposes output
+  claim identities and render attempts; it reports observed inputs, not stale reasons.
+- Pin the initial destination in watch and dev sessions, ignoring it and sibling
+  installation directories. Continue watching after rebuild failures and reload
+  preview only after successful installation and publication.
+- Normalize `deploy.feed: false` to omission. Check feed cards individually and
+  locate failures at the feed setting. Canonicalize index feed URLs and use a fixed
+  timestamp for an empty feed.
+
+### Fixed
+
+- Abort only the affected page's attempt when it fails, so unrelated work can
+  finish and independent errors can be reported together without publishing.
+- Bracket IPv6 hosts in development URLs.
+
+### Security
+
+- Restrict development serving to loopback hosts. Normalize `localhost` to
+  `127.0.0.1`; reject off-host bind addresses with `NON_LOOPBACK_HOST`.
+- Apply normal HTML output escaping to Liquid `echo`, including inside `liquid`
+  blocks.
 
 ## [0.5.1] — 2026-09-17
 

@@ -27,7 +27,7 @@ export class RenditionCache {
 
   constructor(directory?: string | null) {
     try {
-      this.#directory = directory === undefined ? defaultDirectory() : directory;
+      this.#directory = directory === undefined ? defaultDirectory() : directory !== null && isAbsolute(directory) ? directory : null;
     } catch {
       this.#directory = null;
     }

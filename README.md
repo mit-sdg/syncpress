@@ -69,8 +69,9 @@ npx syncpress build
 ```
 
 The command writes `dist/index.html`. `npx syncpress dev` watches the project
-and serves successful builds on `127.0.0.1:3000`. Use this server only for local
-development.
+and serves successful builds on `127.0.0.1:3000`. The server is loopback-only.
+It keeps the initial output directory for the session and continues watching
+if a later rebuild fails.
 
 ## Commands
 
@@ -83,6 +84,7 @@ syncpress inspect <page-or-route> [site-directory]
 
 The site directory defaults to the current directory. Without an explicit
 output directory, Syncpress uses `paths.output` from `site.yaml`, or `dist`.
+The build destination cannot overlap `site.yaml` or any source root.
 
 For configuration rules, content routing, templates, assets, deployment, and
 failure behavior, read the [documentation site](https://mit-sdg.github.io/syncpress/).

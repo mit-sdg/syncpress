@@ -2,139 +2,137 @@
 
 ## Purpose
 
-Convert Markdown to HTML or pass verbatim text through unchanged, while keeping
-independent, reusable results for named parts of a subject.
+Convert Markdown text to HTML under declared explicit profiles (extensions,
+raw-HTML handling, and unique GitHub-style heading IDs) or pass verbatim text
+through unchanged for named parts of opaque subjects, rather than selecting
+excerpts from unrendered documents or evaluating template syntax.
 
 ## Principle
 
-Ada declares an explicit Markdown profile with tables, footnotes,
-strikethrough, autolinks, raw HTML, generated heading IDs, and an excerpt separator. Each option changes
-only its advertised syntax. Converting two parts of one subject keeps both
-results. Repeating an unchanged conversion reuses it. A separator creates an
-excerpt even when it occurs at the beginning; no separator means no excerpt. A
-verbatim profile returns its source exactly. Replacing a profile revokes its old
-identity and conversions, and an unknown profile is refused.
+Ada declares a `markdown` profile with tables, footnotes, strikethrough,
+autolinks, raw HTML enabled, and generated heading IDs, plus a `verbatim`
+profile. Converting a page's `excerpt` part and later its `body` part retains
+both conversions independently. Repeating an identical conversion reuses the
+cached result. A verbatim profile returns its exact source text. Replacing a
+named profile with different settings revokes its prior identity and
+conversions; invalid profile settings return status `invalid` without changing
+existing profiles.
 
 ## Types
 
 ```types
+external Subject
+  Opaque identity of the source entity whose named text parts are converted.
+
 opaque Kind
-  One of `"markdown"` or `"verbatim"`.
-  The kind selects the engine; a profile's name never does.
-  Markdown uses Marked 18.0.7's non-pedantic block and inline grammar, emits synchronous HTML, and does not turn single newlines into hard breaks. Fenced code, headings, lists, links, CommonMark angle-bracket autolinks, and the other base Markdown forms are always available; GFM task-list markers remain literal text.
-  A verbatim profile requires no extensions, `raw` true, and `headingIds` false, and its output is the exact source; its separator still controls excerpts.
+  One of `"markdown"` or `"verbatim"`. Kind selects the engine; profile name does not. Markdown uses CommonMark/Marked non-pedantic block and inline grammar without turning single newlines into hard breaks (`breaks: false`) and keeps GFM task-list markers (`- [x]`) literal. A verbatim profile requires empty `extensions`, `raw` true, and `headingIds` false, and returns its exact source unchanged.
 
 opaque Extension
   One of `"tables"`, `"footnotes"`, `"strikethrough"`, or `"autolinks"`.
-  `tables` recognizes GFM pipe tables; `strikethrough` recognizes GFM `~~text~~` deletion; `autolinks` recognizes GFM bare web addresses and email addresses without governing base angle-bracket autolinks; `footnotes` recognizes case-insensitive ASCII labels made from letters, digits, `_`, and `-` (`[^label]` references and `[^label]: text` definitions with optional 4-space or tab continuations requiring content and unique case-folded labels; referenced definitions are removed from their written position and emitted in first-reference order in a final `section.footnotes` with distinct backlinks for repeated references; undefined references remain literal and unreferenced definitions emit nothing).
 
 opaque Extensions
-  A list of distinct `Extension` values (`List<Extension>`).
-  Only the four extension names are accepted; extensions are a set where declaration order is irrelevant, a duplicate is malformed, and declaration copies its options.
+  An ordinary dense list of distinct `Extension` values (`List<Extension>`); order is insignificant and duplicates are invalid.
+
+opaque ProfileStatus
+  One of `"declared"` or `"invalid"`.
+
+opaque ConvertStatus
+  One of `"converted"` or `"failed"`.
 ```
 
 ## State
 
 ```state
 a set of Profiles with
-  a name String
+  a unique name String
   a kind Kind
   an extensions set of Extension
   a raw Flag
   a headingIds Flag
-  a separator String
 
 a set of Conversions with
-  a subject String
+  a subject Subject
   a part String
   a profile Profile
   a source String
   a digest String
   an output String
-  an optional excerpt String
+  unique subject and part
 
-Rule: current-profile-and-conversion-keys: At most one current Profile exists per Name, and at most one Conversion exists per Subject and Part.
-Rule: string-vocabulary: Profile names are nonempty JavaScript strings distinct from Profile identities; subjects, parts, separators, sources, outputs, and excerpts are JavaScript strings; digests are SHA-256 digests of the exact source.
-Rule: markdown-options: With `raw` true, authored HTML is copied into the generated HTML; with `raw` false, authored inline and block HTML is HTML-escaped while Markdown-generated HTML remains markup (encoding control, not sanitization). With `headingIds` true, every Markdown heading receives a unique `id` using GitHub heading slug semantics with distinct IDs for repeated headings; with `headingIds` false, no generated `id` is added.
-Rule: excerpt-separator: An empty separator disables excerpts; otherwise the first exact, case-sensitive occurrence splits the source, and the excerpt is the independently converted prefix excluding the separator (so a separator at the beginning produces a present empty excerpt and one at the end converts the whole prefix), while the separator remains part of the full source and is converted rather than removed. Conversion does not evaluate Liquid or any other template notation.
-Rule: stable-identities-and-cache: Profile identity is the SHA-256 digest of a canonical tuple containing its name and normalized settings, and Conversion identity is the SHA-256 digest of the canonical `(subject, part)` tuple, both stable across concept instances; cache equality compares the source text itself rather than relying on digest equality alone.
+Rule: markdown-extensions: Each declared Markdown extension toggles one explicit grammar behavior: `tables` enables GFM pipe tables (`<table>`/`<thead>`/`<tbody>`/`<tr>`/`<th>`/`<td>` with column alignment) and leaves pipe-table syntax as ordinary paragraphs when disabled; `strikethrough` converts `~~text~~` into `<del>text</del>` and leaves double tildes literal when disabled; `autolinks` converts bare GFM URLs and email addresses outside code spans and links into `<a>` hyperlinks while leaving bare text literal when disabled (CommonMark `<https://...>` angle-bracket autolinks remain part of the base grammar); `footnotes` converts inline footnote references (`[^id]`) and footnote definitions (`[^id]: ...`) into linked superscript footnote references and a deterministic `<section class="footnotes">` list with backlinks at the end of the converted output while leaving footnote markers and definitions as ordinary text/link syntax when disabled.
+Rule: markdown-options: With `raw` true, authored HTML passes into generated HTML; with `raw` false, authored inline and block HTML is HTML-escaped while Markdown-generated HTML stays markup. With `headingIds` true, every Markdown heading receives a unique GitHub-style slug `id` with `-1`, `-2`, ... suffixes for repeats within one conversion; with `headingIds` false, no `id` is generated.
+Rule: stable-identities-and-cache: Profile identity is the SHA-256 digest of its canonical `(name, normalized settings)` tuple, and Conversion identity is deterministically derived from `(subject, part)`; cache reuse compares exact `source` text rather than `digest` alone.
+Rule: no-template-or-excerpt-logic: Converting neither evaluates Liquid nor splits excerpt boundaries.
 ```
 
 ## Actions
 
 ```actions
-declareProfile(name: String, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: String) : returns (profile: Profile, changed: Flag)
-  where name, kind, extensions, raw, headingIds, or separator has the wrong value kind; name is empty; or an extension is duplicated
+declareProfile (name: String, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag) : returns (status: ProfileStatus, profile?: Profile, changed?: Flag, code?: String, detail?: String)
+  where name is not nonempty well-formed text, extensions is not a dense list of distinct strings, or raw or headingIds is not a boolean
   then
-    refuses INVALID_PROFILE "This rendering profile is malformed."
-  where kind is not markdown or verbatim
+    leave Profiles and Conversions unchanged and set status to invalid with code INVALID_PROFILE and detail
+    returns status, profile, changed, code, detail
+  where name, extensions, raw, and headingIds have valid value kinds and kind is neither markdown nor verbatim
   then
-    refuses UNSUPPORTED_PROFILE_KIND "This rendering profile kind is not supported."
-  where an extension is not tables, footnotes, strikethrough, or autolinks
+    leave Profiles and Conversions unchanged and set status to invalid with code UNSUPPORTED_PROFILE_KIND and detail
+    returns status, profile, changed, code, detail
+  where name, kind, extensions, raw, and headingIds have valid kinds and any entry in extensions is not tables, footnotes, strikethrough, or autolinks
   then
-    refuses UNSUPPORTED_EXTENSION "This Markdown extension is not supported."
-  where a verbatim profile has extensions, raw false, or headingIds true
+    leave Profiles and Conversions unchanged and set status to invalid with code UNSUPPORTED_EXTENSION and detail
+    returns status, profile, changed, code, detail
+  where kind is verbatim, extensions contains only valid names, and either extensions is nonempty, raw is false, or headingIds is true
   then
-    refuses INCOMPATIBLE_PROFILE "A verbatim profile requires no extensions, raw true, and headingIds false."
-  where the named profile has the same normalized settings
+    leave Profiles and Conversions unchanged and set status to invalid with code INCOMPATIBLE_PROFILE and detail
+    returns status, profile, changed, code, detail
+  where all inputs are valid and compatible and a Profile has name with the same normalized settings
   then
-    produce that profile and changed false
-    returns profile, changed
-  where the named profile is new or has different normalized settings
+    retain that Profile unchanged with status declared and changed false
+    returns status, profile, changed, code, detail
+  where all inputs are valid and compatible and no Profile for name matches the normalized settings
   then
-    revoke any previous profile with name and remove every conversion made with it
-    add the new profile with copied, normalized settings
-    returns profile, changed
+    revoke any prior Profile for name along with every Conversion made with it, store the new Profile with copied normalized settings, and set status declared and changed true
+    returns status, profile, changed, code, detail
 
-convert(subject: String, part: String, profile: Profile, source: String) : returns (conversion: Conversion, output: String)
-  where profile is not a current profile
+convert (subject: Subject, part: String, profile: Profile, source: String) : returns (status: ConvertStatus, conversion?: Conversion, output?: String, code?: String, detail?: String)
+  where profile is not in Profiles
   then
-    refuses PROFILE_NOT_FOUND "There is no such current rendering profile."
-  where subject, part, or source is not text
+    refuses CONVERT_PROFILE_NOT_FOUND "There is no such current rendering profile."
+  where profile is in Profiles and (part or source is not well-formed text)
   then
-    refuses INVALID_CONVERSION_INPUT "A conversion subject, part, and source must be text."
-  where the slot has this profile and exact source
+    refuses CONVERT_INVALID_INPUT "A conversion part and source must be well-formed text."
+  where profile is in Profiles, part and source are text, and a Conversion for (subject, part) already uses profile and the exact same source
   then
-    produce its stored conversion and output
-    returns conversion, output
-  where Markdown processing fails
+    reuse that Conversion and its output with status converted
+    returns status, conversion, output, code, detail
+  where profile is in Profiles, part and source are text, no cached Conversion matches, and Markdown processing fails
   then
-    leave any prior Conversion in that Subject and Part unchanged
-    refuses CONVERSION_FAILED "This text could not be converted."
-  where conversion succeeds and is not cached
+    leave any prior Conversion for (subject, part) unchanged and set status to failed with code CONVERSION_FAILED and detail
+    returns status, conversion, output, code, detail
+  where profile is in Profiles, part and source are text, no cached Conversion matches, and conversion succeeds
   then
-    atomically replace the conversion for subject and part
-    returns conversion, output
+    atomically replace the Conversion for (subject, part) with exact source, SHA-256 digest, and HTML output and set status to converted
+    returns status, conversion, output, code, detail
 
-removeConversions(subject: String) : returns (subject: String, count: Number)
-  where subject is not text
+removeConversions (subject: Subject) : returns (subject: Subject, count: Number)
+  where true
   then
-    refuses INVALID_SUBJECT "A conversion subject must be text."
-  where subject is text
-  then
-    remove every conversion for subject
-    produce subject and how many were removed
+    remove every Conversion belonging to subject and count those removed as count
     returns subject, count
 ```
 
 ## Queries
 
 ```queries
-_profile (name: String) : optional (profile: Profile, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag, separator: String)
-  Returns only the current Profile for the name, or no row when the name has no
-  current Profile. The extensions list is a fresh copy. No query returns a
-  mutable value that aliases stored state.
+_profile (name: String) : optional (profile: Profile, kind: Kind, extensions: Extensions, raw: Flag, headingIds: Flag)
+  answers the current Profile for exact name with a fresh copy of extensions
+  answers no row when name is not well-formed text or has no current Profile
 
-_conversion (conversion: Conversion) : optional (subject: String, part: String, profile: Profile, digest: String, output: String)
-  Looks up a current Conversion identity. An identity with no current record
-  returns no row.
+_conversion (conversion: Conversion) : optional (subject: Subject, part: String, profile: Profile, digest: String, output: String)
+  answers the current Conversion facts for an exact Conversion identity
+  answers no row when conversion is unknown or removed
 
-_for (subject: String, part: String) : optional (conversion: Conversion, profile: Profile, digest: String, output: String)
-  Returns the current conversion in the subject-and-part slot, or no row when
-  the slot has no current record.
-
-_excerpt (subject: String, part: String) : optional (conversion: Conversion, excerpt: String)
-  Returns no row when the slot has no current conversion or its source contained
-  no separator. A separator at the beginning produces a row with an empty
-  excerpt.
+_for (subject: Subject, part: String) : optional (conversion: Conversion, profile: Profile, digest: String, output: String)
+  answers the current Conversion in the (subject, part) slot
+  answers no row when part is not well-formed text or the slot has no Conversion
 ```

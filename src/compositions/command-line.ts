@@ -112,7 +112,7 @@ export function formatSyncpressBuildReport(input: Record<string, unknown>): stri
 
 export function formatSyncpressServerReport(directory: unknown, host: unknown, port: unknown): string | undefined {
   return isText(directory) && isText(host) && Number.isSafeInteger(port) && (port as number) >= 1 && (port as number) <= MAXIMUM_PORT
-    ? `Serving ${directory} at http://${host}:${port}/`
+    ? `Serving ${directory} at http://${host.includes(":") ? `[${host}]` : host}:${port}/`
     : undefined;
 }
 
@@ -124,10 +124,23 @@ export function formatSyncpressInspectionReport(inspection: unknown): string | u
   }
 }
 
-export const syncpressCommandComputations = {
+function isLoopbackHost(host: unknown): host is string {
+  if (typeof host !== "string") return false;
+  if (/^[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]$/u.test(host) && host.length === 9) return true;
+  if (host === "::1") return true;
+  const pieces = host.split(".");
+  return pieces.length === 4 && pieces[0] === "127" && pieces.slice(1).every((octet) =>
+    /^(?:0|[1-9][0-9]{0,2})$/u.test(octet) && !/\s/u.test(octet) && Number(octet) <= 255);
+}
+
+export const syncpressSessionComputations = {
+  isLoopbackHost: ({ host }: { host: string }) => isLoopbackHost(host),
+  normalizeLoopbackHost: ({ host }: { host: string }) =>
+    !isLoopbackHost(host) ? "" : host.toLowerCase() === "localhost" ? "127.0.0.1" : host,
   syncpressCommandValid: ({ words }: { words: unknown }) => recognizeSyncpressCommand(words) !== undefined,
-  syncpressCommandName: ({ words }: { words: unknown }) => recognizeSyncpressCommand(words)?.name ?? null,
-  syncpressCommandOperands: ({ words }: { words: unknown }) => recognizeSyncpressCommand(words)?.operands ?? null,
+  syncpressCommandName: ({ words }: { words: unknown }) => recognizeSyncpressCommand(words)?.name ?? "",
+  syncpressCommandOperands: ({ words }: { words: unknown }) => recognizeSyncpressCommand(words)?.operands ?? [],
+  syncpressCommandPort: ({ words }: { words: unknown }) => parseSyncpressCommand(words)?.port ?? 0,
   syncpressUsage: () => SYNCPRESS_USAGE,
   syncpressMisuse: () => SYNCPRESS_MISUSE,
 };

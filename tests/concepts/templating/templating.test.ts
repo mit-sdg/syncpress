@@ -1,840 +1,305 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { templating as registration } from "@concepts/templating/registry.ts";
 import {
-  InvalidTrustedPath,
-  InvalidTemplateOrigin,
-  InvalidTrustedValue,
-  RecursiveTemplate,
-  TemplateFailed,
-  TemplateNotFound,
-  TemplateNameTaken,
-  TemplateSyntax,
+  DefineInvalidInput,
+  EvaluateSourceInvalidInput,
+  EvaluateTemplateInvalidPart,
+  ForgetTemplateNotFound,
   TemplatingConcept,
   type TrustedPath,
-  UndefinedVariable,
-  UnsupportedTemplate,
-  UsedTemplateNotFound,
 } from "@concepts/templating/templating.ts";
 
-const TRUSTED_COLLECTION_EXCERPTS = { wildcard: ["collections", "*", "*", "excerpt"] } as const;
+const target = { subject: "page", part: "body", context: {}, trusted: [] };
+const tree = (...names: string[]) => names.map((used) => ({ used }));
+const excerpts = { wildcard: ["collections", "*", "*", "excerpt"] } as const;
 
-type ErrorClass<T extends Error> = abstract new (...args: never[]) => T;
-
-function thrown<T extends Error>(run: () => unknown, errorClass: ErrorClass<T>): T {
-  try {
-    run();
-  } catch (error) {
-    expect(error).toBeInstanceOf(errorClass);
-    return error as T;
-  }
-  throw new Error(`Expected ${errorClass.name}.`);
+function define(templating: TemplatingConcept, name: string, source: string) {
+  const result = templating.define({ name, source });
+  if (result.status !== "defined" || result.template === undefined) throw new Error(result.message);
+  return result.template;
 }
 
-test("its principle: named fragments produce escaped HTML with explicit trusted content", () => {
+function failed(result: unknown, code: string, location: Record<string, unknown> = {}) {
+  expect(result).toEqual({ status: "failed", code, message: expect.any(String), ...location });
+}
+
+test("date formats explicit instants but never substitutes the current date or time", () => {
   const templating = new TemplatingConcept();
-  templating.define({ name: "masthead.html", source: "<header>{{ site.title }}</header>" });
-  templating.define({ name: "card.html", source: "<p>{{ item.title }} / {{ collections.posts.size }}</p>" });
-  const page = templating.define({
-    name: "page.html",
-    source:
-      '{% render "masthead.html" %}<main>{{ page.content }}{% render "card.html", item: page.data %}</main>',
-  });
-  const context = {
-    collections: { posts: [{ title: "One" }] },
-    page: { content: "<article>Trusted</article>", data: { title: "Compiler <Design>" } },
-    site: { title: "Ada & Bob" },
-  };
-
-  expect(templating._uses({ owner: page.template })).toEqual([
-    { used: "masthead.html" },
-    { used: "card.html" },
-  ]);
-  expect(templating._tree({ owner: page.template })).toEqual([
-    { used: "masthead.html" },
-    { used: "card.html" },
-  ]);
-  expect(templating._reads({ owner: page.template })).toEqual([
-    { path: ["collections", "posts", "size"] },
-    { path: ["page", "content"] },
-    { path: ["page", "data"] },
-    { path: ["site", "title"] },
-  ]);
-
-  const rendered = templating.renderTemplate({
-    template: page.template,
-    subject: "event",
-    context,
-    trusted: [["page", "content"]],
-  });
-  expect(rendered.output).toBe(
-    "<header>Ada &amp; Bob</header><main><article>Trusted</article><p>Compiler &lt;Design&gt; / 1</p></main>",
-  );
-  expect(templating._tree({ owner: rendered.rendering })).toEqual(templating._tree({ owner: page.template }));
-  expect(templating._reads({ owner: rendered.rendering })).toEqual(templating._reads({ owner: page.template }));
-});
-
-test("literal nested render dependencies and partial reads are transitive", () => {
-  const templating = new TemplatingConcept();
-  const leaf = templating.define({ name: "leaf", source: "{{ site.owner }}" });
-  const middle = templating.define({ name: "middle", source: '{% render "leaf" %}{{ collections.news.size }}' });
-  const root = templating.define({
-    name: "root",
-    source: '{% render "middle" %}{% render "leaf" %}{{ page.data.title }}',
-  });
-
-  expect(templating._uses({ owner: root.template })).toEqual([
-    { used: "middle" },
-    { used: "leaf" },
-  ]);
-  expect(templating._tree({ owner: root.template })).toEqual([
-    { used: "middle" },
-    { used: "leaf" },
-  ]);
-  expect(templating._usedBy({ name: "leaf" })).toEqual([
-    { owner: root.template },
-    { owner: middle.template },
-  ]);
-  expect(templating._reads({ owner: root.template })).toEqual([
-    { path: ["collections", "news", "size"] },
-    { path: ["page", "data", "title"] },
-    { path: ["site", "owner"] },
-  ]);
-  expect(templating._reads({ owner: leaf.template })).toEqual([{ path: ["site", "owner"] }]);
-});
-
-test("render arguments are isolated locals and contribute their caller reads", () => {
-  const templating = new TemplatingConcept();
-  const card = templating.define({ name: "card", source: "{{ item.title }}|{{ site.title }}" });
-  const page = templating.define({
-    name: "page",
-    source: '{% assign local = page.data %}{% render "card", item: local %}',
-  });
-
-  expect(templating._reads({ owner: card.template })).toEqual([
-    { path: ["item", "title"] },
-    { path: ["site", "title"] },
-  ]);
-  expect(templating._reads({ owner: page.template })).toEqual([
-    { path: ["page", "data"] },
-    { path: ["site", "title"] },
-  ]);
-  expect(
-    templating.renderTemplate({
-      template: page.template,
-      subject: "page",
-      context: { page: { data: { title: "Local" } }, site: { title: "Global" } },
-      trusted: [],
-    }).output,
-  ).toBe("Local|Global");
-});
-
-test("unsupported dependency and escaping constructs are rejected at definition", () => {
-  const sources = [
-    ['{% include "partial" %}', "include tag"],
-    ['{% layout "frame" %}', "layout tag"],
-    ['{% cycle page.content, "other" %}', "cycle tag"],
-    ["{% render partial %}", "quoted literal"],
-    ['{% render "card-{{ kind }}" %}', "quoted literal"],
-    ['{% render "card" with page.data as item %}', "with/for"],
-    ['{% render "card" for page.items as item %}', "with/for"],
-    ['{% render "card", item %}', "named key"],
-    ['{% render "card", item = page.data %}', "named key"],
-    ['{% render "card", __proto__: page.data %}', "safe named key"],
-    ['{% render "../card" %}', "nonempty"],
-    ["{{ collections[which].size }}", "Dynamic context"],
-    ["{% assign item = page.data %}{{ item[which] }}", "Dynamic context"],
-  ] as const;
-
-  for (const [source, detail] of sources) {
-    const error = thrown(
-      () => new TemplatingConcept().define({ name: "unsupported", source: `line one\n${source}` }),
-      UnsupportedTemplate,
-    );
-    expect(error.feature).toContain(detail);
-    expect(error.templateName).toBe("unsupported");
-    expect(error.line).toBe(2);
-    expect(error.column).toBeGreaterThan(0);
+  const source = '{{ value | date: "%s" }}';
+  expect(templating.evaluateSource({ ...target, source, context: { value: "2020-02-29T00:00:00Z" } }))
+    .toEqual({ status: "rendered", output: "1582934400" });
+  for (const value of ["now", "today"]) {
+    expect(templating.evaluateSource({ ...target, source, sourceName: "post.md", sourceLine: 12, context: { value } }))
+      .toMatchObject({ status: "failed", code: "UNSUPPORTED_TEMPLATE", source: "post.md", line: 12 });
   }
+  const template = define(templating, "clock.html", `{{ "now" | date: "%Y" }}`);
+  expect(templating.evaluateTemplate({ ...target, template })).toMatchObject({ status: "failed", code: "UNSUPPORTED_TEMPLATE", source: "clock.html" });
 });
 
-test("literal bracket paths and literal raw blocks remain supported", () => {
-  const templating = new TemplatingConcept();
-  const template = templating.define({
-    name: "literal",
-    source: '{% raw %}{% include "not-executed" %}{% endraw %}{{ collections["posts"][0].title }}',
+test("defines, replaces and forgets names with a stable identity and exact digest rows", () => {
+  expect(TemplatingConcept.length).toBe(0);
+  const t = new TemplatingConcept();
+  expect(t._template({ name: "page.html" })).toEqual([]);
+  expect(t._template({ name: "\ud800" })).toEqual([]);
+  expect(t._tree({ template: "unknown" })).toEqual([]);
+  expect(t._subjectTree(target)).toEqual([]);
+  expect(t._subjectTree({ ...target, part: "\ud800" })).toEqual([]);
+  const name = "page.html";
+  const source = "Hello";
+  const first = t.define({ name, source });
+  expect(first).toEqual({ status: "defined", template: expect.any(String), changed: true });
+  const template = first.template!;
+  expect(t.define({ name, source })).toEqual({ status: "defined", template, changed: false });
+  expect(t._template({ name })).toEqual([{ template, digest: createHash("sha256").update(source).digest("hex") }]);
+  expect(t._tree({ template })).toEqual([]);
+  expect(t.define({ name, source: "Replacement" })).toEqual({ status: "defined", template, changed: true });
+  expect(t.evaluateTemplate({ ...target, template })).toEqual({ status: "rendered", output: "Replacement" });
+  expect(t.forget({ name })).toEqual({ template });
+  expect(t._template({ name })).toEqual([]);
+  expect(t._tree({ template })).toEqual([]);
+  expect(t._subjectTree(target)).toEqual(tree(name));
+  expect(() => t.forget({ name })).toThrow(ForgetTemplateNotFound);
+  expect(() => t.forget({ name: "\ud800" })).toThrow(ForgetTemplateNotFound);
+  expect(define(t, name, source)).toBe(template);
+  expect(define(t, "page.html:", source)).not.toBe(template);
+});
+
+test("invalid input refusals leave definitions and successful trees intact", () => {
+  const t = new TemplatingConcept();
+  const template = define(t, "page", "Works");
+  t.evaluateTemplate({ ...target, template });
+  const before = t._template({ name: "page" });
+  for (const input of [{ name: "", source: "ok" }, { name: "\ud800", source: "ok" }, { name: "page", source: "\ud800" }]) {
+    expect(() => t.define(input)).toThrow(DefineInvalidInput);
+  }
+  for (const overrides of [{ part: "" }, { part: "\ud800" }, { source: "\ud800" }, { sourceName: "\ud800" }, ...[0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1].map((sourceLine) => ({ sourceLine }))]) {
+    expect(() => t.evaluateSource({ ...target, source: "", ...overrides })).toThrow(EvaluateSourceInvalidInput);
+  }
+  for (const part of ["", "\ud800"]) {
+    expect(() => t.evaluateTemplate({ ...target, part, template: "unknown" })).toThrow(EvaluateTemplateInvalidPart);
+  }
+  expect(t._template({ name: "page" })).toEqual(before);
+  expect(t._subjectTree(target)).toEqual(tree("page"));
+});
+
+test("captures static depth-first trees, with successful snapshots isolated by subject and part", () => {
+  const t = new TemplatingConcept();
+  define(t, "shared", "C");
+  define(t, "first", 'A{% render "shared" %}');
+  define(t, "last", '{% render "shared" %}D');
+  const source = '{% render "first" %}{% if false %}{% render "shared" %}{% endif %}{% render "last" %}';
+  const template = define(t, "page.html", source);
+  expect(t._tree({ template })).toEqual(tree("first", "shared", "last"));
+  expect(t.evaluateSource({ ...target, source })).toEqual({ status: "rendered", output: "ACCD" });
+  expect(t.evaluateSource({ ...target, source })).toEqual({ status: "rendered", output: "ACCD" });
+  expect(t.evaluateTemplate({ ...target, part: "layout", template })).toEqual({ status: "rendered", output: "ACCD" });
+  expect(t._subjectTree(target)).toEqual(tree("first", "shared", "last"));
+  expect(t._subjectTree({ ...target, part: "layout" })).toEqual(tree("page.html", "first", "shared", "last"));
+  define(t, "first", 'A{% render "new" %}');
+  expect(t._tree({ template })).toEqual(tree("first", "new", "shared", "last"));
+  t.forget({ name: "shared" });
+  failed(t.evaluateTemplate({ ...target, template }), "USED_TEMPLATE_NOT_FOUND", { source: "first", line: 1, column: 2 });
+  expect(t._subjectTree(target)).toEqual(tree("first", "shared", "last"));
+  expect(t._subjectTree({ ...target, part: "layout" })).toEqual(tree("page.html", "first", "shared", "last"));
+  expect(t._subjectTree({ ...target, subject: "other" })).toEqual([]);
+  t.evaluateSource({ ...target, source: "No partials" });
+  expect(t._subjectTree(target)).toEqual([]);
+});
+
+test("rejects unsupported constructs throughout the source without replacing a working definition", () => {
+  const t = new TemplatingConcept();
+  const template = define(t, "page", "Still here");
+  const before = t._template({ name: "page" });
+  for (const source of [
+    '{% include "partial" %}', '{% layout "frame" %}', '{% cycle page.content, "other" %}',
+    '{% render partial %}', '{% render "card-{{ kind }}" %}', '{% render "card" with page.data as item %}',
+    '{% render "card" for page.items as item %}', '{% render "card", item %}', '{% render "card", item = page.data %}',
+    '{% render "card", __proto__: page.data %}', '{% render "../card" %}', '{% render "./card" %}',
+    '{% render "/card" %}', '{% render "" %}', '{{ collections[which].size }}',
+    '{% if false %}{% assign item = page.data %}{{ item[which] }}{% endif %}',
+  ]) {
+    expect(t.define({ name: "page", source: `One\n${source}` })).toEqual({
+      status: "invalid", code: "UNSUPPORTED_TEMPLATE", message: expect.any(String), line: 2, column: expect.any(Number),
+    });
+    expect(t._template({ name: "page" })).toEqual(before);
+  }
+  expect(t.evaluateTemplate({ ...target, template })).toEqual({ status: "rendered", output: "Still here" });
+  failed(t.evaluateSource({ ...target, source: '{{ x[y] }}', sourceName: "body.md", sourceLine: 12 }),
+    "UNSUPPORTED_TEMPLATE", { source: "body.md", line: 12, column: expect.any(Number) });
+});
+
+test("reports syntax errors as data with original coordinates and supports literal raw blocks", () => {
+  const t = new TemplatingConcept();
+  define(t, "page", "old");
+  const before = t._template({ name: "page" });
+  expect(t.define({ name: "page", source: "one\n{% if page.title %}" })).toEqual({
+    status: "invalid", code: "TEMPLATE_SYNTAX", line: 2, column: 1, message: expect.stringContaining("not closed"),
   });
-  expect(templating._reads({ owner: template.template })).toEqual([
-    { path: ["collections", "posts", "0", "title"] },
-  ]);
-  expect(
-    templating.renderTemplate({
-      template: template.template,
-      subject: "literal",
-      context: { collections: { posts: [{ title: "Safe <Title>" }] } },
-      trusted: [],
-    }).output,
-  ).toBe('{% include "not-executed" %}Safe &lt;Title&gt;');
+  expect(t.define({ name: "page", source: "{{ value | not_a_filter }}" })).toMatchObject({
+    status: "invalid", code: "TEMPLATE_SYNTAX", message: expect.stringContaining("undefined filter"),
+  });
+  expect(t._template({ name: "page" })).toEqual(before);
+  failed(t.evaluateSource({ ...target, source: "one\n{% if x %}", sourceLine: 5 }), "TEMPLATE_SYNTAX", { line: 6, column: 1 });
+  expect(t.evaluateSource({ ...target, source: '{% raw %}{% include "untouched" %}{% endraw %}{{ posts[0]["title"] }}',
+    context: { posts: [{ title: "<title>" }] },
+  })).toEqual({ status: "rendered", output: '{% include "untouched" %}&lt;title&gt;' });
 });
 
-test("syntax errors preserve their source location and do not replace a definition", () => {
-  const templating = new TemplatingConcept();
-  const original = templating.define({ name: "page", source: "original" });
-  const before = templating._template({ name: "page" });
-  const unclosed = thrown(() => templating.define({ name: "page", source: "first\n{% if page.title %}" }), TemplateSyntax);
-  expect(unclosed.templateName).toBe("page");
-  expect(unclosed.line).toBe(2);
-  expect(unclosed.column).toBe(1);
-  expect(unclosed.detail).toContain("not closed");
-  expect(templating._template({ name: "page" })).toEqual(before);
-  expect(
-    templating.renderTemplate({ template: original.template, subject: "still-valid", context: {}, trusted: [] }).output,
-  ).toBe("original");
-
-  const filter = thrown(() => templating.define({ name: "filter", source: "{{ value | not_a_filter }}" }), TemplateSyntax);
-  expect(filter.detail).toContain("undefined filter");
-});
-
-test("direct and transitive missing templates are classified and located", () => {
-  const templating = new TemplatingConcept();
-  const direct = templating.define({ name: "direct", source: "first\n{% render \"missing\" %}" });
-  const directError = thrown(
-    () => templating.renderTemplate({ template: direct.template, subject: "direct", context: {}, trusted: [] }),
-    UsedTemplateNotFound,
-  );
-  expect(directError.used).toBe("missing");
-  expect(directError.referencedBy).toBe("direct");
-  expect(directError.templateName).toBe("direct");
-  expect(directError.line).toBe(2);
-
-  templating.define({ name: "middle", source: "one\ntwo\n{% render \"nested-missing\" %}" });
-  const root = templating.define({ name: "root", source: '{% render "middle" %}' });
-  const nestedError = thrown(
-    () => templating.renderTemplate({ template: root.template, subject: "root", context: {}, trusted: [] }),
-    UsedTemplateNotFound,
-  );
-  expect(nestedError.used).toBe("nested-missing");
-  expect(nestedError.referencedBy).toBe("middle");
-  expect(nestedError.templateName).toBe("middle");
-  expect(nestedError.line).toBe(3);
-
-  const fillError = thrown(
-    () => templating.renderSource({ subject: "body", source: '{% render "body-missing" %}', context: {}, trusted: [] }),
-    UsedTemplateNotFound,
-  );
-  expect(fillError.used).toBe("body-missing");
-  expect(fillError.templateName).toBeUndefined();
-});
-
-test("renderTemplate and renderSource reject self and nested literal cycles before evaluation", () => {
-  const selfTemplating = new TemplatingConcept();
-  const self = selfTemplating.define({ name: "self", source: 'first\n{% render "self" %}' });
-  const selfError = thrown(
-    () => selfTemplating.renderTemplate({ template: self.template, subject: "self", context: {}, trusted: [] }),
-    RecursiveTemplate,
-  );
-  expect(selfError.cycle).toEqual(["self", "self"]);
-  expect(selfError.templateName).toBe("self");
-  expect(selfError.line).toBe(2);
-
-  const templating = new TemplatingConcept();
-  templating.define({ name: "a", source: '{% render "b" %}' });
-  templating.define({ name: "b", source: 'first\n{% render "a" %}' });
-  const fillError = thrown(
-    () => templating.renderSource({ subject: "body", source: '{% render "a" %}', context: {}, trusted: [] }),
-    RecursiveTemplate,
-  );
-  expect(fillError.cycle).toEqual(["a", "b", "a"]);
-  expect(fillError.templateName).toBe("b");
-  expect(fillError.line).toBe(2);
-});
-
-test("ordinary values escape and only explicit trusted string paths bypass escaping", () => {
-  const templating = new TemplatingConcept();
-  templating.define({ name: "trusted-argument", source: "{{ value }}" });
-  const context = {
-    ordinary: `<>&"'`,
-    page: { content: "<strong>Trusted & authored</strong>" },
-  };
+test("isolates render locals and escapes everything except explicitly authorized strings", () => {
+  const t = new TemplatingConcept();
+  define(t, "partial", "{{ value }}:{{ ordinary }}");
+  const context = { page: { content: "<b>Hi & welcome</b>" }, ordinary: `<>&"'`, value: "unchanged" };
   const source = [
-    "{{ ordinary }}",
-    '{{ ordinary | raw }}',
-    '{{ page["content"] }}',
-    '{{ page.content | raw }}',
-    "{% assign alias = page.content %}{{ alias }}",
-    '{{ page.content | append: "!" }}',
+    "{{ ordinary }}", "{{ ordinary | raw }}", '{{ page["content"] }}', "{{ page.content | raw }}",
+    "{% assign alias = page.content %}{{ alias }}", '{{ page.content | append: "!" }}',
     '{{ page.content | default: "fallback" }}',
     "{% capture captured %}{{ page.content }}{% endcapture %}{{ captured }}",
-    '{% render "trusted-argument", value: page.content %}',
+    '{% render "partial", value: page.content %}', "{{ value }}",
   ].join("|");
-  const output = templating.renderSource({
-    subject: "trust",
-    source,
-    context,
-    trusted: [["page", "content"]],
-  }).output;
-
-  expect(output).toBe(
-    [
-      "&lt;&gt;&amp;&#34;&#39;",
-      "&lt;&gt;&amp;&#34;&#39;",
-      "<strong>Trusted & authored</strong>",
-      "&lt;strong&gt;Trusted &amp; authored&lt;/strong&gt;",
-      "<strong>Trusted & authored</strong>",
-      "&lt;strong&gt;Trusted &amp; authored&lt;/strong&gt;!",
-      "&lt;strong&gt;Trusted &amp; authored&lt;/strong&gt;",
-      "&lt;strong&gt;Trusted &amp; authored&lt;/strong&gt;",
-      "<strong>Trusted & authored</strong>",
-    ].join("|"),
-  );
-  expect(context.page.content).toBe("<strong>Trusted & authored</strong>");
-  expect(typeof context.page.content).toBe("string");
-});
-
-test("trusted paths use literal segments and validate shape, existence, and value", () => {
-  const templating = new TemplatingConcept();
-  const context = { data: { "a.b": { "": "<i>literal path</i>" }, count: 1 } };
-  expect(
-    templating.renderSource({
-      subject: "literal-path",
-      source: '{{ data["a.b"][""] }}',
-      context,
-      trusted: [["data", "a.b", ""]],
-    }).output,
-  ).toBe("<i>literal path</i>");
-
-  const invalidPath = thrown(
-    () => templating.renderSource({ subject: "invalid", source: "", context, trusted: [[]] }),
-    InvalidTrustedPath,
-  );
-  expect(invalidPath.index).toBe(0);
-  expect(
-    thrown(
-      () => templating.renderSource({ subject: "missing", source: "", context, trusted: [["data", "missing"]] }),
-      InvalidTrustedValue,
-    ).path,
-  ).toEqual(["data", "missing"]);
-  expect(
-    thrown(
-      () => templating.renderSource({ subject: "number", source: "", context, trusted: [["data", "count"]] }),
-      InvalidTrustedValue,
-    ).path,
-  ).toEqual(["data", "count"]);
-});
-
-test("the collection excerpt capability trusts only rich collection excerpts", () => {
-  const templating = new TemplatingConcept();
-  const collections = {
-    notes: [{ excerpt: "<em>Note</em>", title: "Note <Three>" }],
-    posts: [
-      { body: "<script>body</script>", excerpt: "<p>First & foremost</p>", title: "Post <One>" },
-      { body: "<aside>body</aside>", title: "Post <Two>" },
-    ],
-  };
-  Object.defineProperty(collections, "__proto__", { enumerable: true, value: [{ excerpt: "<strong>Proto</strong>" }] });
-  const context = { collections };
-  const template = templating.define({
-    name: "collection-excerpts",
-    source:
-      '{% for card in collections.posts %}{{ card.title }}|{% if card.excerpt %}{{ card.excerpt }}{% else %}none{% endif %}|{{ card.body }};{% endfor %}{% for card in collections.notes %}{{ card.excerpt }};{% endfor %}{% for card in collections["__proto__"] %}{{ card.excerpt }};{% endfor %}',
+  const escaped = "&lt;b&gt;Hi &amp; welcome&lt;/b&gt;";
+  const ordinary = "&lt;&gt;&amp;&#34;&#39;";
+  expect(t.evaluateSource({ ...target, source, context, trusted: [["page", "content"]] })).toEqual({
+    status: "rendered", output: [ordinary, ordinary, context.page.content, escaped, context.page.content,
+      `${escaped}!`, escaped, escaped, `${context.page.content}:${ordinary}`, "unchanged"].join("|"),
   });
-  const output = templating.renderTemplate({
-    template: template.template,
-    subject: "collection-excerpts",
-    context,
-    trusted: [TRUSTED_COLLECTION_EXCERPTS],
-  }).output;
-
-  expect(output).toBe(
-    "Post &lt;One&gt;|<p>First & foremost</p>|&lt;script&gt;body&lt;/script&gt;;Post &lt;Two&gt;|none|&lt;aside&gt;body&lt;/aside&gt;;<em>Note</em>;<strong>Proto</strong>;",
-  );
-  expect(context.collections.posts[0]!.excerpt).toBe("<p>First & foremost</p>");
-
-  const literalStars = { collections: { "*": { "*": { excerpt: "<i>literal stars</i>" } } } };
-  expect(
-    templating.renderSource({
-      subject: "literal-stars",
-      source: '{{ collections["*"]["*"].excerpt }}',
-      context: literalStars,
-      trusted: [["collections", "*", "*", "excerpt"]],
-    }).output,
-  ).toBe("<i>literal stars</i>");
+  expect(context.page.content).toBe("<b>Hi & welcome</b>");
 });
 
-test("wildcard trust rejects malformed declarations and unsafe matched values", () => {
-  const templating = new TemplatingConcept();
-  const context = { collections: { posts: [{ excerpt: "<p>Excerpt</p>" }] } };
-  const inherited = Object.create({ wildcard: ["collections", "*", "*", "excerpt"] });
-  const declarations = [
-    { wildcard: ["collections"] },
-    { wildcard: [] },
-    { wildcard: ["collections", "*", "*", "excerpt"], extra: true },
-    inherited,
-    new Proxy({ wildcard: ["collections", "*", "*", "excerpt"] }, {}),
-  ];
-  for (const declaration of declarations) {
-    const error = thrown(
-      () => templating.renderSource({ subject: "invalid-wildcard", source: "", context, trusted: [declaration as TrustedPath] }),
-      InvalidTrustedPath,
-    );
-    expect(error.index).toBe(0);
+test("echo escapes ordinary interpolation inside and outside liquid blocks", () => {
+  const t = new TemplatingConcept();
+  const context = { item: "<b>hello</b>", other: "<i>goodbye</i>" };
+  const source = "{% echo item %}|{% liquid\n echo other\n%}";
+  const escaped = "&lt;b&gt;hello&lt;/b&gt;|&lt;i&gt;goodbye&lt;/i&gt;";
+  expect(t.evaluateSource({ ...target, context, source })).toEqual({ status: "rendered", output: escaped });
+  expect(t.evaluateSource({ ...target, context, source, trusted: [["item"], ["other"]] })).toEqual({
+    status: "rendered", output: "<b>hello</b>|<i>goodbye</i>",
+  });
+  expect(t.evaluateSource({ ...target, context, trusted: [["item"]], source: "{% echo item | raw %}" })).toEqual({
+    status: "rendered", output: "&lt;b&gt;hello&lt;/b&gt;",
+  });
+});
+
+test("property-taking filters require static selectors even in unreachable branches", () => {
+  const t = new TemplatingConcept();
+  const context = { rows: [{ title: "Entry" }], which: "title", wanted: "Entry" };
+  for (const source of [
+    '{{ rows | map: "title" | first }}',
+    '{{ rows | where: "title", wanted | map: "title" | first }}',
+    `{{ rows | where_exp: "row", "row['title'] == 'Entry'" | map: "title" | first }}`,
+    '{{ rows | group_by_exp: "row", "row.title" | map: "name" | first }}',
+    `{{ rows | group_by_exp: "row", "row.title | append: '!'" | map: "name" | first | remove: "!" }}`,
+  ]) {
+    expect(t.evaluateSource({ ...target, context, source })).toEqual({ status: "rendered", output: "Entry" });
   }
-
-  const valueError = thrown(
-    () =>
-      templating.renderSource({
-        subject: "invalid-excerpt",
-        source: "",
-        context: { collections: { posts: [{ excerpt: 1 }] } },
-        trusted: [TRUSTED_COLLECTION_EXCERPTS],
-      }),
-    InvalidTrustedValue,
-  );
-  expect(valueError.path).toEqual(["collections", "posts", "0", "excerpt"]);
-
-  const decorated = [{ excerpt: "<p>Excerpt</p>" }] as { excerpt: string }[] & { extra?: boolean };
-  decorated.extra = true;
-  const shapeError = thrown(
-    () =>
-      templating.renderSource({
-        subject: "decorated-collection",
-        source: "",
-        context: { collections: { posts: decorated } },
-        trusted: [TRUSTED_COLLECTION_EXCERPTS],
-      }),
-    InvalidTrustedValue,
-  );
-  expect(shapeError.path).toEqual(["collections", "posts"]);
+  const sources = [
+    "{{ rows | map: which | first }}",
+    "{% if false %}{% assign picked = rows | map: which %}{% endif %}",
+    "{% liquid\n if false\n echo rows | map: which | first\n endif\n%}",
+    "{{ rows | where: which, 'Entry' | first }}",
+    "{{ rows | sort: which | first }}",
+    '{{ rows | where_exp: "row", "row[which] == \'Entry\'" }}',
+    '{{ rows | group_by_exp: "row", "row[which]" }}',
+    '{{ rows | group_by_exp: "row", "row | map: which" }}',
+    '{{ rows | group_by_exp: "row", "row.title | append: row[which]" }}',
+    "{% if false %}{{ rows | group_by_exp: 'row', which }}{% endif %}",
+  ];
+  for (const source of sources) {
+    expect(t.define({ name: "entry", source })).toMatchObject({ status: "invalid", code: "UNSUPPORTED_TEMPLATE" });
+    expect(t.evaluateSource({ ...target, context, source })).toMatchObject({ status: "failed", code: "UNSUPPORTED_TEMPLATE" });
+  }
 });
 
-test("optional conditions and default are lenient while other undefined reads are errors", () => {
-  const templating = new TemplatingConcept();
+test("a built-in filter cannot move trust to a derived value, including a selected collection member", () => {
+  const t = new TemplatingConcept();
+  expect(t.evaluateSource({
+    ...target, context: { values: ["<b>HTML</b>"], cards: [{ html: "<b>HTML</b>" }] },
+    trusted: [["values", "0"], ["cards", "0", "html"]],
+    source: '{{ values | first }}|{{ values | last }}|{% assign copy = cards | reverse %}{{ copy[0].html }}|{{ cards | map: "html" | first }}',
+  })).toEqual({ status: "rendered", output: Array(4).fill("&lt;b&gt;HTML&lt;/b&gt;").join("|") });
+});
+
+test("trusts only the targeted literal and wildcard paths and preserves the host context", () => {
+  const t = new TemplatingConcept();
+  const collections = { posts: [{ excerpt: "<b>One</b>", title: "<title>" }, { excerpt: null }, {}] };
+  Object.defineProperty(collections, "__proto__", { enumerable: true, value: [{ excerpt: "<b>Proto</b>" }] });
+  const context = { collections, data: { "a.b": { "": "<i>Literal</i>" }, "*": "<i>Star</i>" } };
+  const source = [
+    '{{ data["a.b"][""] }}{{ data["*"] }}',
+    '{{ collections.posts[0].title }}',
+    '{% for card in collections.posts %}{% if card.excerpt %}{{ card.excerpt }}{% else %}none{% endif %};{% endfor %}',
+    '{{ collections["__proto__"][0].excerpt }}',
+  ];
+  expect(t.evaluateSource({ ...target, source: source.join(""), context, trusted: [excerpts, ["data", "a.b", ""], ["data", "*"]] })).toEqual({
+    status: "rendered", output: "<i>Literal</i><i>Star</i>&lt;title&gt;<b>One</b>;none;none;<b>Proto</b>",
+  });
+  expect(collections.posts[0]!.excerpt).toBe("<b>One</b>");
+});
+
+test("normalizes invalid trusted paths and values without mutating the context or tree", () => {
+  const t = new TemplatingConcept();
+  const template = define(t, "initial", "Good");
+  t.evaluateTemplate({ ...target, template });
+  const context = { data: { count: 1 }, collections: { posts: [{ excerpt: 1 }] } };
+  for (const path of [[], { wildcard: ["collections"] }, { wildcard: [] }, { ...excerpts, extra: true },
+    Object.create(excerpts), new Proxy(excerpts, {})] as TrustedPath[]) {
+    failed(t.evaluateSource({ ...target, source: "", context, trusted: [path] }), "INVALID_TRUSTED_PATH");
+  }
+  for (const path of [["data", "missing"], ["data", "count"], excerpts] as TrustedPath[]) {
+    failed(t.evaluateSource({ ...target, source: "", context, trusted: [path] }), "INVALID_TRUSTED_VALUE");
+    failed(t.evaluateTemplate({ ...target, template, context, trusted: [path] }), "INVALID_TRUSTED_VALUE", { source: "initial" });
+  }
+  const decorated = Object.assign([{ excerpt: "<p>Excerpt</p>" }], { extra: true });
+  failed(t.evaluateSource({ ...target, source: "", context: { collections: { posts: decorated } }, trusted: [excerpts] }), "INVALID_TRUSTED_VALUE");
+  expect(t._subjectTree(target)).toEqual(tree("initial"));
+});
+
+test("normalizes missing definitions and cycles with partial coordinates, not body offsets", () => {
+  const t = new TemplatingConcept();
+  failed(t.evaluateTemplate({ ...target, template: "unknown" }), "TEMPLATE_NOT_FOUND");
+  failed(t.evaluateSource({ ...target, source: '{% render "missing" %}', sourceName: "body.md", sourceLine: 9 }),
+    "USED_TEMPLATE_NOT_FOUND", { source: "body.md", line: 9, column: 1 });
+  define(t, "middle", 'One\nTwo\n{% render "missing" %}');
+  const root = define(t, "root", '{% render "middle" %}');
+  failed(t.evaluateTemplate({ ...target, template: root }), "USED_TEMPLATE_NOT_FOUND", { source: "middle", line: 3, column: 1 });
+  failed(t.evaluateSource({ ...target, source: '{% render "middle" %}', sourceName: "middle", sourceLine: 50 }),
+    "USED_TEMPLATE_NOT_FOUND", { source: "middle", line: 3, column: 1 });
+  const self = define(t, "self", 'First\n{% render "self" %}');
+  failed(t.evaluateTemplate({ ...target, template: self }), "RECURSIVE_TEMPLATE", { source: "self", line: 2, column: 1 });
+  define(t, "middle", 'First\n{% render "root" %}');
+  failed(t.evaluateSource({ ...target, source: '{% render "root" %}' }), "RECURSIVE_TEMPLATE", { source: "middle", line: 2, column: 1 });
+  expect(t._subjectTree(target)).toEqual([]);
+});
+
+test("lenient conditions and default do not mask undefined interpolation or other Liquid errors", () => {
+  const t = new TemplatingConcept();
   const context = { page: { data: {} } };
-  expect(
-    templating.renderSource({
-      subject: "optional",
-      source: '{% if page.data.subtitle %}shown{% else %}hidden{% endif %}|{{ page.data.subtitle | default: "none" }}',
-      context,
-      trusted: [],
-    }).output,
-  ).toBe("hidden|none");
-
-  const outputError = thrown(
-    () => templating.renderSource({ subject: "undefined", source: "first\n{{ page.data.subtitle }}", context, trusted: [] }),
-    UndefinedVariable,
-  );
-  expect(outputError.variable).toBe("page.data.subtitle");
-  expect(outputError.line).toBe(2);
-  expect(outputError.column).toBeGreaterThan(0);
-
-  const loopError = thrown(
-    () => templating.renderSource({ subject: "loop", source: "{% for item in page.data.items %}{{ item }}{% endfor %}", context, trusted: [] }),
-    UndefinedVariable,
-  );
-  expect(loopError.variable).toBe("page.data.items");
-
-  templating.define({ name: "undefined-partial", source: "first\n{{ missing }}" });
-  const root = templating.define({ name: "undefined-root", source: '{% render "undefined-partial" %}' });
-  const partialError = thrown(
-    () => templating.renderTemplate({ template: root.template, subject: "partial", context: {}, trusted: [] }),
-    UndefinedVariable,
-  );
-  expect(partialError.templateName).toBe("undefined-partial");
-  expect(partialError.line).toBe(2);
+  expect(t.evaluateSource({ ...target, context, source: [
+    '{% if false %}no{% elsif page.data.subtitle %}no{% else %}hidden{% endif %}',
+    '{% unless page.data.subtitle %}absent{% endunless %}', '{{ page.data.subtitle | default: "none" }}',
+  ].join("|") })).toEqual({ status: "rendered", output: "hidden|absent|none" });
+  failed(t.evaluateSource({ ...target, context, source: "First\n{{ page.data.subtitle }}", sourceName: "doc.md", sourceLine: 20 }),
+    "UNDEFINED_VARIABLE", { source: "doc.md", line: 21, column: expect.any(Number) });
+  failed(t.evaluateSource({ ...target, context, source: "{% for item in page.data.items %}{{ item }}{% endfor %}" }),
+    "UNDEFINED_VARIABLE", { line: 1, column: expect.any(Number) });
+  define(t, "partial", "First\n{{ missing }}");
+  const template = define(t, "root", '{% render "partial" %}');
+  failed(t.evaluateTemplate({ ...target, template }), "UNDEFINED_VARIABLE", { source: "partial", line: 2, column: expect.any(Number) });
+  const page = Object.defineProperty({}, "boom", { enumerable: true, get() { throw new Error("getter exploded"); } });
+  failed(t.evaluateSource({ ...target, source: "One\n{{ page.boom }}", context: { page } }), "TEMPLATE_FAILED", { line: 2, column: expect.any(Number) });
 });
 
-test("other evaluation failures remain distinct from undefined values", () => {
-  const templating = new TemplatingConcept();
-  const page = {} as Record<string, unknown>;
-  Object.defineProperty(page, "boom", {
-    enumerable: true,
-    get() {
-      throw new Error("getter exploded");
-    },
-  });
-  const error = thrown(
-    () => templating.renderSource({ subject: "failed", source: "line\n{{ page.boom }}", context: { page }, trusted: [] }),
-    TemplateFailed,
-  );
-  expect(error).not.toBeInstanceOf(UndefinedVariable);
-  expect(error.detail).toContain("getter exploded");
-  expect(error.line).toBe(2);
-});
-
-test("define, renderSource, and renderTemplate identities are stable and collision-free", () => {
-  const templating = new TemplatingConcept();
-  const colon = templating.define({ name: "a:b", source: "A" });
-  const plain = templating.define({ name: "a", source: "B" });
-  expect(templating.define({ name: "a:b", source: "A" })).toEqual({ template: colon.template, changed: false });
-  expect(templating.define({ name: "a:b", source: "AA" })).toEqual({ template: colon.template, changed: true });
-
-  const first = templating.renderTemplate({ template: colon.template, subject: "c", context: {}, trusted: [] });
-  const second = templating.renderTemplate({ template: plain.template, subject: "b:c", context: {}, trusted: [] });
-  expect(first.rendering).not.toBe(second.rendering);
-  expect(templating._of({ rendering: first.rendering })).toEqual([
-    { template: colon.template, subject: "c", output: "AA" },
-  ]);
-  expect(templating._of({ rendering: second.rendering })).toEqual([
-    { template: plain.template, subject: "b:c", output: "B" },
-  ]);
-  expect(templating._of({ rendering: "unknown" })).toEqual([]);
-
-  const filling = templating.renderSource({ subject: "a:b:c", source: "one", context: {}, trusted: [] });
-  const replacement = templating.renderSource({ subject: "a:b:c", source: "two", context: {}, trusted: [] });
-  expect(replacement.filling).toBe(filling.filling);
-  expect(templating._filling({ subject: "a:b:c" })).toEqual([{ filling: filling.filling, output: "two" }]);
-});
-
-test("successful redefine and refill replace current dependency metadata", () => {
-  const templating = new TemplatingConcept();
-  templating.define({ name: "old-partial", source: "old" });
-  templating.define({ name: "new-partial", source: "new" });
-  const first = templating.define({
-    name: "page",
-    source: '{% render "old-partial" %}{{ site.old }}',
-  });
-  const before = templating._template({ name: "page" })[0]!.digest;
-  const replacement = templating.define({
-    name: "page",
-    source: '{% render "new-partial" %}{{ site.new }}',
-  });
-
-  expect(replacement).toEqual({ template: first.template, changed: true });
-  expect(templating._template({ name: "page" })[0]!.digest).not.toBe(before);
-  expect(templating._uses({ owner: first.template })).toEqual([{ used: "new-partial" }]);
-  expect(templating._tree({ owner: first.template })).toEqual([{ used: "new-partial" }]);
-  expect(templating._reads({ owner: first.template })).toEqual([{ path: ["site", "new"] }]);
-  expect(templating._usedBy({ name: "old-partial" })).toEqual([]);
-  expect(templating._usedBy({ name: "new-partial" })).toEqual([{ owner: first.template }]);
-
-  const filling = templating.renderSource({
-    subject: "body",
-    source: '{% render "old-partial" %}{{ site.old }}',
-    context: { site: { old: "old" } },
-    trusted: [],
-  });
-  const refilled = templating.renderSource({
-    subject: "body",
-    source: '{% render "new-partial" %}{{ site.new }}',
-    context: { site: { new: "new" } },
-    trusted: [],
-  });
-  expect(refilled.filling).toBe(filling.filling);
-  expect(templating._tree({ owner: filling.filling })).toEqual([{ used: "new-partial" }]);
-  expect(templating._reads({ owner: filling.filling })).toEqual([{ path: ["site", "new"] }]);
-  expect(templating._usedBy({ name: "old-partial" })).toEqual([]);
-  expect(templating._usedBy({ name: "new-partial" })).toEqual([
-    { owner: filling.filling },
-    { owner: first.template },
-  ]);
-});
-
-test("successful outputs keep dependency snapshots across redefine and forget", () => {
-  const templating = new TemplatingConcept();
-  templating.define({ name: "partial", source: "{{ site.old }}" });
-  const page = templating.define({ name: "page", source: '{% render "partial" %}' });
-  const rendered = templating.renderTemplate({
-    template: page.template,
-    subject: "page",
-    context: { site: { old: "old", new: "new" } },
-    trusted: [],
-  });
-  expect(templating._reads({ owner: rendered.rendering })).toEqual([{ path: ["site", "old"] }]);
-
-  const partial = templating.define({ name: "partial", source: "{{ site.new }}" });
-  expect(partial.changed).toBe(true);
-  expect(templating._reads({ owner: page.template })).toEqual([{ path: ["site", "new"] }]);
-  expect(templating._reads({ owner: rendered.rendering })).toEqual([{ path: ["site", "old"] }]);
-  expect(templating._rendering({ template: page.template, subject: "page" })).toEqual([
-    { rendering: rendered.rendering, output: "old" },
-  ]);
-
-  templating.forget({ name: "partial" });
-  expect(templating._template({ name: "partial" })).toEqual([]);
-  expect(templating._tree({ owner: rendered.rendering })).toEqual([{ used: "partial" }]);
-  expect(templating._reads({ owner: rendered.rendering })).toEqual([{ path: ["site", "old"] }]);
-  thrown(
-    () => templating.renderTemplate({ template: page.template, subject: "page", context: { site: {} }, trusted: [] }),
-    UsedTemplateNotFound,
-  );
-});
-
-test("failed renderSource and renderTemplate attempts preserve snapshots and expose subject failures", () => {
-  const templating = new TemplatingConcept();
-  templating.define({ name: "old", source: "{{ site.old }}" });
-  templating.define({ name: "new", source: "{{ site.new }}" });
-  const context = { page: { old: "page old" }, site: { old: "site old", new: "site new" } };
-  const filling = templating.renderSource({
-    subject: "body",
-    source: '{% render "old" %}|{{ page.old }}',
-    context,
-    trusted: [],
-  });
-  const fillingTree = templating._tree({ owner: filling.filling });
-  const fillingReads = templating._reads({ owner: filling.filling });
-  thrown(
-    () =>
-      templating.renderSource({
-        subject: "body",
-        source: '{% render "new" %}\n{{ missing }}',
-        context,
-        trusted: [],
-      }),
-    UndefinedVariable,
-  );
-  expect(templating._filling({ subject: "body" })).toEqual([{ filling: filling.filling, output: "site old|page old" }]);
-  expect(templating._tree({ owner: filling.filling })).toEqual(fillingTree);
-  expect(templating._reads({ owner: filling.filling })).toEqual(fillingReads);
-  const fillFailure = templating._failure({ subject: "body" });
-  expect(fillFailure).toHaveLength(1);
-  expect(fillFailure[0]).toMatchObject({ code: "UNDEFINED_VARIABLE", templateName: undefined, line: 2 });
-  expect(fillFailure[0]!.column).toBeGreaterThan(0);
-
-  const recovery = templating.define({ name: "recovery", source: "recovered" });
-  expect(templating.renderTemplate({ template: recovery.template, subject: "body", context: {}, trusted: [] }).output).toBe("recovered");
-  expect(templating._failure({ subject: "body" })).toEqual([]);
-  expect(templating._tree({ owner: filling.filling })).toEqual(fillingTree);
-  expect(templating._reads({ owner: filling.filling })).toEqual(fillingReads);
-
-  const page = templating.define({ name: "page", source: '{% render "old" %}|{{ page.old }}' });
-  const rendering = templating.renderTemplate({ template: page.template, subject: "page", context, trusted: [] });
-  const renderingTree = templating._tree({ owner: rendering.rendering });
-  const renderingReads = templating._reads({ owner: rendering.rendering });
-  templating.define({ name: "page", source: '{% render "new" %}\n{{ missing }}' });
-  thrown(
-    () => templating.renderTemplate({ template: page.template, subject: "page", context, trusted: [] }),
-    UndefinedVariable,
-  );
-  expect(templating._rendering({ template: page.template, subject: "page" })).toEqual([
-    { rendering: rendering.rendering, output: "site old|page old" },
-  ]);
-  expect(templating._of({ rendering: rendering.rendering })).toEqual([
-    { template: page.template, subject: "page", output: "site old|page old" },
-  ]);
-  expect(templating._tree({ owner: rendering.rendering })).toEqual(renderingTree);
-  expect(templating._reads({ owner: rendering.rendering })).toEqual(renderingReads);
-  const renderFailure = templating._failure({ subject: "page" });
-  expect(renderFailure).toHaveLength(1);
-  expect(renderFailure[0]).toMatchObject({ code: "UNDEFINED_VARIABLE", templateName: "page", line: 2 });
-  expect(renderFailure[0]!.column).toBeGreaterThan(0);
-
-  expect(templating.renderSource({ subject: "page", source: "recovered", context: {}, trusted: [] }).output).toBe("recovered");
-  expect(templating._failure({ subject: "page" })).toEqual([]);
-  expect(templating._tree({ owner: rendering.rendering })).toEqual(renderingTree);
-  expect(templating._reads({ owner: rendering.rendering })).toEqual(renderingReads);
-
-  thrown(
-    () => templating.renderTemplate({ template: "missing", subject: "missing", context: {}, trusted: [] }),
-    TemplateNotFound,
-  );
-  expect(templating._failure({ subject: "missing" })).toEqual([
-    {
-      code: "TEMPLATE_NOT_FOUND",
-      message: "There is no such template.",
-      templateName: undefined,
-      line: undefined,
-      column: undefined,
-    },
-  ]);
-  expect(templating.renderSource({ subject: "missing", source: "recovered", context: {}, trusted: [] }).output).toBe("recovered");
-  expect(templating._failure({ subject: "missing" })).toEqual([]);
-});
-
-test("aggregate render attempts return located, specific failures as data", () => {
-  const templating = new TemplatingConcept();
-  const page = templating.define({ name: "page.html", source: "before\n{{ missing.value }}" });
-
-  expect(templating.attemptTemplate({ channel: "test", template: page.template, subject: "page", context: {}, trusted: [] })).toEqual({
-    status: "failed",
-    code: "UNDEFINED_VARIABLE",
-    message: 'This Liquid template reads a context value that is not defined. Missing: "missing".',
-    source: "page.html",
-    line: 2,
-    column: 4,
-  });
-  expect(templating.attemptSource({
-    subject: "post",
-    source: "{{ absent }}",
-    context: {},
-    trusted: [],
-    sourceName: "post.md",
-    sourceLine: 7,
-  })).toEqual({
-    status: "failed",
-    code: "UNDEFINED_VARIABLE",
-    message: 'This Liquid template reads a context value that is not defined. Missing: "absent".',
-    source: "post.md",
-    line: 7,
-    column: 4,
-  });
-  expect(templating.attemptSource({
-    subject: "working",
-    source: "okay",
-    context: {},
-    trusted: [],
-  })).toEqual({ status: "rendered", filling: expect.any(String), output: "okay" });
-});
-
-test("aggregate attempts never disguise an unexpected exception as a stale failure", () => {
-  const templating = new TemplatingConcept();
-  expect(templating.attemptSource({
-    subject: "page",
-    source: "{{ missing }}",
-    context: {},
-    trusted: [],
-  })).toMatchObject({ status: "failed", code: "UNDEFINED_VARIABLE" });
-
-  expect(() => templating.attemptSource({
-    subject: "page",
-    get source(): string {
-      throw new Error("boom");
-    },
-    context: {},
-    trusted: [],
-  })).toThrow("boom");
-  expect(() => templating.attemptSource({
-    subject: "page",
-    get source(): string {
-      throw new TemplateNotFound();
-    },
-    context: {},
-    trusted: [],
-  })).toThrow(TemplateNotFound);
-});
-
-test("named fills report original source coordinates and a fallback source", () => {
-  const templating = new TemplatingConcept();
-
-  thrown(
-    () => templating.renderSource({
-      subject: "body",
-      source: "{{ missing }}",
-      context: {},
-      trusted: [],
-      sourceName: "posts/example.md",
-      sourceLine: 8,
-    }),
-    UndefinedVariable,
-  );
-
-  expect(templating._failure({ subject: "body" })).toEqual([
-    expect.objectContaining({
-      code: "UNDEFINED_VARIABLE",
-      templateName: "posts/example.md",
-      line: 8,
-    }),
-  ]);
-  expect(templating._failureLocation({ subject: "body", fallbackSource: "fallback.md" })).toEqual([
-    expect.objectContaining({ source: "posts/example.md", line: 8 }),
-  ]);
-
-  thrown(
-    () => templating.renderTemplate({ template: "missing", subject: "missing", context: {}, trusted: [] }),
-    TemplateNotFound,
-  );
-  expect(templating._failureLocation({ subject: "missing", fallbackSource: "fallback.md" })).toEqual([
-    { source: "fallback.md", line: undefined, column: undefined },
-  ]);
-});
-
-test("renderSource is unnamed, snapshots dependencies, and is independent from renderTemplate", () => {
-  const templating = new TemplatingConcept();
-  templating.define({ name: "partial", source: "{{ site.title }}" });
-  const layout = templating.define({ name: "layout", source: "layout {{ page.title }}" });
-  const filling = templating.renderSource({
-    subject: "body",
-    source: '{% render "partial" %} {{ page.body }}',
-    context: { page: { body: "body" }, site: { title: "site" } },
-    trusted: [],
-  });
-  const rendering = templating.renderTemplate({
-    template: layout.template,
-    subject: "body",
-    context: { page: { title: "title" } },
-    trusted: [],
-  });
-
-  expect(templating._template({ name: "body" })).toEqual([]);
-  expect(templating._tree({ owner: filling.filling })).toEqual([{ used: "partial" }]);
-  expect(templating._reads({ owner: filling.filling })).toEqual([
-    { path: ["page", "body"] },
-    { path: ["site", "title"] },
-  ]);
-  expect(templating._rendering({ template: layout.template, subject: "body" })).toEqual([
-    { rendering: rendering.rendering, output: "layout title" },
-  ]);
-});
-
-test("forget removes a definition and its direct renderings only", () => {
-  const templating = new TemplatingConcept();
-  const partial = templating.define({ name: "partial", source: "partial" });
-  const direct = templating.renderTemplate({ template: partial.template, subject: "direct", context: {}, trusted: [] });
-  const filling = templating.renderSource({ subject: "body", source: '{% render "partial" %}', context: {}, trusted: [] });
-
-  expect(templating.forget({ name: "partial" })).toEqual({ template: partial.template });
-  expect(templating._rendering({ template: partial.template, subject: "direct" })).toEqual([]);
-  expect(templating._of({ rendering: direct.rendering })).toEqual([]);
-  expect(templating._filling({ subject: "body" })).toEqual([{ filling: filling.filling, output: "partial" }]);
-  expect(templating._tree({ owner: filling.filling })).toEqual([{ used: "partial" }]);
-  thrown(() => templating.forget({ name: "partial" }), TemplateNotFound);
-});
-
-test("registered origins atomically own logical template names", () => {
-  const templating = new TemplatingConcept();
-  templating.register({ name: "page", source: "one", origin: "templates/page" });
-  templating.register({ name: "page", source: "two", origin: "templates/page" });
-  expect(() => templating.register({ name: "page", source: "other", origin: "includes/page" })).toThrow(TemplateNameTaken);
-  expect(templating._template({ name: "page" })).toHaveLength(1);
-});
-
-test("the registry maps every declared refusal to its error class", () => {
+test("registry maps only the declared refusals", () => {
   expect(registration.refusals).toEqual({
-    INVALID_TEMPLATE_ORIGIN: InvalidTemplateOrigin,
-    INVALID_TRUSTED_PATH: InvalidTrustedPath,
-    INVALID_TRUSTED_VALUE: InvalidTrustedValue,
-    RECURSIVE_TEMPLATE: RecursiveTemplate,
-    TEMPLATE_FAILED: TemplateFailed,
-    TEMPLATE_NAME_TAKEN: TemplateNameTaken,
-    TEMPLATE_NOT_FOUND: TemplateNotFound,
-    TEMPLATE_SYNTAX: TemplateSyntax,
-    UNDEFINED_VARIABLE: UndefinedVariable,
-    UNSUPPORTED_TEMPLATE: UnsupportedTemplate,
-    USED_TEMPLATE_NOT_FOUND: UsedTemplateNotFound,
+    DEFINE_INVALID_INPUT: DefineInvalidInput,
+    FORGET_TEMPLATE_NOT_FOUND: ForgetTemplateNotFound,
+    EVALUATE_SOURCE_INVALID_INPUT: EvaluateSourceInvalidInput,
+    EVALUATE_TEMPLATE_INVALID_PART: EvaluateTemplateInvalidPart,
   });
-  expect(
-    registration.specification.actions.map((action) => [
-      action.name,
-      action.refusals.map((refusal) => refusal.code),
-    ]),
-  ).toEqual([
-    ["define", ["TEMPLATE_NAME_TAKEN", "TEMPLATE_SYNTAX", "UNSUPPORTED_TEMPLATE"]],
-    ["register", ["INVALID_TEMPLATE_ORIGIN", "TEMPLATE_NAME_TAKEN", "TEMPLATE_SYNTAX", "UNSUPPORTED_TEMPLATE"]],
-    ["forget", ["TEMPLATE_NOT_FOUND"]],
-    [
-      "renderSource",
-      [
-        "TEMPLATE_SYNTAX",
-        "UNSUPPORTED_TEMPLATE",
-        "INVALID_TRUSTED_PATH",
-        "INVALID_TRUSTED_VALUE",
-        "USED_TEMPLATE_NOT_FOUND",
-        "RECURSIVE_TEMPLATE",
-        "UNDEFINED_VARIABLE",
-        "TEMPLATE_FAILED",
-      ],
-    ],
-    [
-      "renderTemplate",
-      [
-        "TEMPLATE_NOT_FOUND",
-        "INVALID_TRUSTED_PATH",
-        "INVALID_TRUSTED_VALUE",
-        "USED_TEMPLATE_NOT_FOUND",
-        "RECURSIVE_TEMPLATE",
-        "UNDEFINED_VARIABLE",
-        "TEMPLATE_FAILED",
-      ],
-    ],
-    ["attemptSource", []],
-    ["attemptTemplate", []],
+  expect(registration.specification.actions.flatMap(({ refusals }) => refusals.map(({ code, message }) => [code, message]))).toEqual([
+    ["DEFINE_INVALID_INPUT", new DefineInvalidInput().message],
+    ["FORGET_TEMPLATE_NOT_FOUND", new ForgetTemplateNotFound().message],
+    ["EVALUATE_SOURCE_INVALID_INPUT", new EvaluateSourceInvalidInput().message],
+    ["EVALUATE_TEMPLATE_INVALID_PART", new EvaluateTemplateInvalidPart().message],
   ]);
 });

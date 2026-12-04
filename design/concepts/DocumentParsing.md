@@ -2,77 +2,83 @@
 
 ## Purpose
 
-Separate a document's YAML details from the body they describe, so both can be
-kept in one ordinary text and read independently.
+Separate optional YAML 1.2 front matter from a text document's body while
+recording the one-based body starting line, rather than merging layered defaults
+or validating whole-project configuration schemas.
 
 ## Principle
 
-Ada writes a note with a `---` header containing a title, followed by prose.
-Parsing it returns the title as an attribute and the exact prose as the body,
-and remembers which line starts that body. A note without a header is all body
-and has no attributes. Parsing a valid revision for the same subject replaces
-the old values but keeps the document identity. A malformed or unclosed revision
-is refused and leaves the previous valid document unchanged. Forgetting removes
-the document.
+Ada parses a Markdown note that begins with `---`, declares `title: Notes`,
+closes with `---`, and continues with prose. Parsing produces status `parsed`,
+the normalized attributes `{ title: "Notes" }`, the exact prose body, and
+`bodyLine: 4`. A note without fences parses as all body with empty attributes
+and `bodyLine: 1`. Reparsing a malformed or unclosed header returns status
+`malformed` with a diagnostic location and leaves the previous valid document
+untouched. Removing the subject forgets its document.
 
 ## Types
 
 ```types
+external Subject
+  Opaque identity of the source document being parsed.
+
 opaque Values
-  A normalized YAML 1.2 Core mapping (`Map<String, AttributeValue>`) with unique literal string keys and no implied key order, materialized as an ordinary safe object where names such as `__proto__` remain ordinary own data properties.
-  Each attribute value is `null`, a boolean, a JavaScript string, a finite binary64 number (integer syntax read without rounding and accepted only within JavaScript's safe integer range, rejecting `NaN`, infinities, and out-of-range integers), a sequence of normalized values, or a nested normalized mapping.
-  Front matter is one YAML 1.2 document using the YAML 1.2 Core schema; parser warnings are malformed; empty or comment-only front matter is the empty mapping, and every non-empty root must be a mapping (scalar, sequence, and explicit null roots are malformed).
-  Only implicit Core tags and the explicit Core tags `!!map`, `!!seq`, `!!str`, `!!null`, `!!bool`, `!!int`, and `!!float` are accepted; custom tags and YAML 1.1 tags such as `!!binary`, `!!set`, and `!!timestamp` are malformed; merge keys are not enabled so `<<` is an ordinary string key.
-  Every mapping key must be a literal string scalar and unique as a string (numeric, boolean, null, alias, and collection keys are malformed).
-  Anchors and aliases are accepted and expanded into independent normalized values; cyclic, unresolved, or excessive expansion (more than 100 materialized alias expansions in one parse) is malformed.
+  A normalized YAML 1.2 Core mapping with unique literal well-formed Unicode string keys and no implied key order, materialized with safe own data properties for names such as `__proto__`. Values are `null`, booleans, well-formed Unicode strings, finite binary64 numbers (safe integers only for integer syntax, `-0` normalized to `0`), dense sequences of normalized values, or nested mappings. Empty or comment-only front matter yields the empty mapping; non-empty non-mapping roots, parser warnings, custom or YAML 1.1 tags, merge keys, non-string keys, duplicate keys, and cyclic or excessive (>100) alias expansion are malformed.
+
+opaque ParseStatus
+  One of `"parsed"` or `"malformed"`.
 ```
 
 ## State
 
 ```state
 a set of Documents with
-  a subject String
+  a unique subject Subject
   an attributes Values
   a body String
   a bodyLine Number
 
-Rule: stable-document-identity on parse, forget: Document identity is document: followed by the JSON string encoding of the complete Subject; it is stable across replacement, forgetting, reparsing, and separate concept instances, and distinct Subjects have distinct identities.
-Rule: subject-and-text: A subject is any JavaScript string, whereas input document text and stored and returned document bodies are well-formed Unicode strings (`Text`).
-Rule: front-matter-fences: A text has front matter only when its first physical line is exactly `---` (no leading or trailing whitespace, comment, or byte-order mark), closed by the first later physical line that is also exactly `---`, with each fence line ending independently in LF or CRLF (a lone CR is text; `...`, indented `---`, or `---` with whitespace/comment are not fences); an opening fence at end of input or without an exact closing fence is malformed.
-Rule: body-and-bodyLine: The YAML source is the exact text between the two fences, and the body is the exact suffix after the closing fence's line ending with no newline normalization (empty when the closing fence is at end of input or followed only by its line ending; blank lines after the closing fence belong to the body); `bodyLine` is one-based—1 without front matter, or the line immediately after the closing fence with front matter even when the body is empty.
+Rule: stable-identity: Document identity is deterministically determined by `subject` and survives replacement and remove-then-parse.
+Rule: front-matter-fences: Text has front matter only when its first physical line is exact `---` (no leading/trailing whitespace, comment, or BOM), closed by the first later physical line of exact `---`, each ending independently in LF or CRLF; an unclosed opening fence is malformed.
+Rule: body-and-line: Body is the exact suffix after the closing fence's line ending with no newline normalization (empty if nothing follows); `bodyLine` is one-based—1 without front matter, or the line immediately after the closing fence.
+Rule: deep-copies: Stored attributes are normalized copies, and queries return independent deep copies.
 ```
 
 ## Actions
 
 ```actions
-parseDocument(subject: String, text: String) : returns (document: Document, attributes: Values, body: String)
-  where text has an unclosed front-matter header or its attributes are outside the normalized YAML subset
+parseDocument (subject: Subject, text: String) : returns (status: ParseStatus, document?: Document, attributes?: Values, body?: String, bodyLine?: Number, code?: String, detail?: String, line?: Number, column?: Number)
+  where text is not well-formed Unicode text
   then
-    refuses MALFORMED_ATTRIBUTES "The attributes at the top of this document cannot be parsed."
-  where text has no front-matter header or has a well-formed one
+    refuses PARSE_INVALID_TEXT "Document text must be well-formed Unicode text."
+  where text has an unclosed front-matter fence or attributes outside the normalized YAML 1.2 Core mapping subset
   then
-    atomically replace the document values for subject while keeping its stable identity
-    returns document, attributes, body
+    leave any prior Document for subject unchanged and set status to malformed with code MALFORMED_ATTRIBUTES, detail, and any available line and column
+    returns status, document, attributes, body, bodyLine, code, detail, line, column
+  where text has no front-matter fence or a valid normalized front-matter header
+  then
+    atomically replace the Document for subject preserving its identity and set status to parsed with copied attributes, exact body, and bodyLine
+    returns status, document, attributes, body, bodyLine, code, detail, line, column
 
-removeDocument(subject: String) : returns (document: Document)
-  where subject has no document
+removeDocument (subject: Subject) : returns (document: Document)
+  where no Document exists for subject
   then
-    refuses DOCUMENT_NOT_FOUND "There is no document for this subject."
-  where subject has a document
+    refuses REMOVE_DOCUMENT_NOT_FOUND "There is no parsed document for this subject."
+  where a Document exists for subject
   then
-    remove it
+    remove the Document for subject
     returns document
 ```
 
 ## Queries
 
 ```queries
-_document (subject: String) : optional (document: Document, attributes: Values, body: String, bodyLine: Number)
-  Returns no row when subject has no document. Attributes returned here and by
-  `parse` are deep copies; mutating an observation cannot change stored state or
-  a later observation.
+_document (subject: Subject) : optional (document: Document, attributes: Values, body: String, bodyLine: Number)
+  answers the Document, deep-copied attributes, exact body, and bodyLine for subject
+  answers no row when subject has no parsed Document
 
-_all () : many (document: Document, subject: String)
-  Returns one row per subject in ascending JavaScript string order, which
-  compares UTF-16 code units.
+_all () : many (document: Document, subject: Subject)
+  answers every parsed Document with its Subject
+  answers no rows when no Document exists
+  orders rows by canonical Subject identity
 ```

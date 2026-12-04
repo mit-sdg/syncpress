@@ -2,303 +2,151 @@
 
 ## Purpose
 
-Fill a reusable Liquid pattern with supplied values, so one layout and its named
-fragments can produce HTML for many subjects.
+Validate and evaluate Liquid templates and inline Liquid sources under a strict
+static-lookup, HTML-escaping, explicit-trust subset while recording transitive
+partial trees for opaque subjects, rather than owning template file paths or
+resolving duplicate source origins (owned by `Filing`).
 
 ## Principle
 
-Mina makes event pages. She saves a frame and a masthead, and the frame renders
-the masthead by its fixed name. Text such as `Ada & Bob` becomes safe HTML, while
-the already-produced page body is inserted as HTML only because Mina's
-application explicitly trusts the path `["page", "content"]`. A missing optional
-subtitle is harmless in a condition, but printing an undefined value is an
-error. Asking about the frame reports both the fragments and context paths it
-can reach. Reusing the same source changes nothing; replacing it keeps the same
-template identity. A missing fragment, recursive tree, unsupported dependency,
-or Liquid error reports its location and leaves the last successful output
-untouched. That failed renderSource or renderTemplate is also available by its subject with its
-normalized refusal code, operator-readable message, and any available location. A later
-successful renderSource or renderTemplate for that subject clears the failure. Aggregate
-workflows can attempt either render and receive the same failure as data, allowing all affected
-sources to be diagnosed before the workflow answers.
+Mina defines `page.html` and `includes/header.html`, where `page.html` invokes
+`{% render "includes/header.html" %}`. Evaluating `page.html` for a page
+HTML-escapes `Ada & Bob` while inserting `page.content` unescaped because her
+caller explicitly trusts `["page", "content"]`. Missing optional values work in
+`if`/`unless`/`default`, while printing an undefined variable returns status
+`failed` with code `UNDEFINED_VARIABLE` and exact template coordinates without
+discarding the previous successful partial-tree snapshot. Defining an invalid
+template returns status `invalid` with coordinates and leaves prior definitions
+untouched.
 
 ## Types
 
 ```types
-Code is INVALID_TRUSTED_PATH or INVALID_TRUSTED_VALUE or RECURSIVE_TEMPLATE or TEMPLATE_FAILED or TEMPLATE_NOT_FOUND or TEMPLATE_SYNTAX or UNDEFINED_VARIABLE or UNSUPPORTED_TEMPLATE or USED_TEMPLATE_NOT_FOUND
-  A normalized template failure code.
-  A Failure message begins with the normative sentence for its code; for an undefined variable whose name is available, it appends ` Missing: `, the JSON-quoted variable name, and `.`, and other safe details already identified by the corresponding template error are appended after its sentence.
+external Subject
+  Opaque identity of the subject for which an inline source or named template is evaluated.
 
-opaque AttemptStatus
+Code is INVALID_TRUSTED_PATH or INVALID_TRUSTED_VALUE or RECURSIVE_TEMPLATE or TEMPLATE_FAILED or TEMPLATE_NOT_FOUND or TEMPLATE_SYNTAX or UNDEFINED_VARIABLE or UNSUPPORTED_TEMPLATE or USED_TEMPLATE_NOT_FOUND
+  Normalized template validation or evaluation failure code.
+
+opaque DefineStatus
+  One of `"defined"` or `"invalid"`.
+
+opaque EvaluateStatus
   One of `"rendered"` or `"failed"`.
-  An attempt returns status `"rendered"` with only its Filling or Rendering and output populated (failure fields absent), or status `"failed"` with code, message, and any available source, line, and column populated (successful-result fields absent); an exception outside the declared template failure classes remains a fault and an older Failure for the subject must not turn it into a failed attempt.
 
 opaque Keys
-  A nonempty ordinary dense array of literal JavaScript-string context path segments (`List<String>`) with the standard array prototype and no extra properties.
-  Empty segments, dots, names such as `__proto__`, and `*` have no special meaning in an exact path; read paths use strings for literal numeric indexes too.
+  A nonempty ordinary dense list of literal string context path segments (`List<String>`).
 
 opaque Paths
-  A list of trusted path declarations (`List<Keys | { wildcard: Keys }>`).
-  An ordinary string array is always exact (`["collections", "*", "*", "excerpt"]` trusts only literal `*` members). A wildcard declaration is an ordinary plain or null-prototype record with exactly its enumerable data `wildcard` member (a nonempty dense string path containing at least one `*`), where each `*` ranges over enumerable own data members of a plain record or items of a dense standard array, other segments read exact own properties, missing or null final values are skipped, and every selected present value must be a string (excluding inherited values, accessors, proxies, sparse arrays, and decorated containers).
-  All Liquid output is HTML-escaped (`&`, `<`, `>`, `"`, `'`) while authored literal template text is not; only an exact path or selected structural wildcard value in `trusted` is exempt, and every selected value must resolve to an own string value in the context.
-  Trust belongs to the exact internal value (surviving `assign` aliases and named `render` arguments, never surviving filters such as `raw` or `default` or `capture`), and template authors cannot create a trusted value.
+  An ordinary dense list of trusted context path declarations (`List<Keys | { wildcard: Keys }>`), where an exact path trusts one own string value and a `wildcard` path ranges `*` over enumerable own members of plain mappings or items of dense lists (skipping missing or null finals and requiring every selected present value to be a string). Trust survives `assign` and named `render` arguments but never survives filters (`raw`, `default`, `capture`), and authors cannot mint trusted values.
 
 opaque Values
-  A host-supplied JSON-like context record supplied by the application and not mutated during evaluation.
-
-opaque Owner
-  One of `Template`, `Filling`, or `Rendering`.
+  A host-supplied JSON-like context mapping not mutated during evaluation.
 
 opaque Tree
-  A list of template names (`List<String>`) representing a dependency snapshot.
+  An ordinary dense list of template names (`List<String>`) in depth-first first-mention order with each name appearing once.
 ```
 
 ## State
 
 ```state
 a set of Templates with
-  a name String
+  a unique name String
   a source String
   a digest String
-  a directUses set of String
-  a directReads set of Keys
-  an optional origin String
+  a directUses seq of String
 
-a set of Fillings with
-  a subject String
-  a digest String
-  an output String
-  a directUses set of String
-  a dependency Tree
-  an effectiveReads set of Keys
+a set of Evaluations with
+  a subject Subject
+  a part String
+  a tree Tree
+  unique subject and part
 
-a set of Renderings with
-  a template Template
-  a subject String
-  an output String
-  a dependency Tree
-  an effectiveReads set of Keys
-
-a set of Failures with
-  a subject String
-  a code Code
-  a message String
-  an optional templateName String
-  an optional line Number
-  an optional column Number
-
-Rule: template-result-and-failure-keys: At most one Template exists per Name, one Filling per Subject, one Rendering per Template and Subject, and one Failure per Subject.
-Rule: liquid-subset: Uses the built-in tags, expressions, and filters of the installed LiquidJS engine with no custom author tags or filters (the `raw` filter remains an ordinary identity filter that never disables escaping; Liquid raw blocks remain supported). `include`, Liquid `layout`, and `cycle` are unsupported; `render` requires one quoted literal nonempty template name not beginning with `/`, `./`, or `../`, supports named `key: value` arguments with safe ASCII identifier names other than `__proto__` in Liquid's isolated local scope plus global context, and rejects `with` and `for`; every context property access in every expression must use literal segments (dot identifiers, quoted bracket members, or literal numeric indexes, rejecting bracket expressions such as `collections[which]`). Unknown tags and filters are syntax errors, and every source is checked in full including unexecuted branches.
-Rule: strict-variables: `strictVariables` is enabled; an undefined value is allowed only where LiquidJS's `lenientIf` permits one optional value (`if`, `elsif`, or `unless` condition, or input to `default`), and otherwise refuses `UNDEFINED_VARIABLE`.
-Rule: strings-and-identities: Template names (distinct from Template identities), subjects, sources, outputs, and diagnostic source labels (distinct from scanned HTML Source identities) are arbitrary JavaScript strings; origins (identities that may own registered template names), channels (coordination channels distinguishing similar attempts), messages, and SHA-256 digests are well-formed Unicode strings; lines and columns are positive safe integers; Template, Filling, and Rendering identities are deterministic injective length-prefixed encodings (a Template keeps its identity when its source changes, a Filling keeps its identity for its subject, and a Rendering keeps its identity for its exact `(template, subject)` pair).
+Rule: liquid-subset: Uses installed LiquidJS built-in tags, expressions, and filters with no custom author tags or filters (`raw` filter remains an identity filter that never disables escaping; `{% raw %}` blocks remain supported). `include`, Liquid `layout`, and `cycle` are unsupported; `render` requires one literal nonempty quoted name not starting with `/`, `./`, or `../`, accepts named `key: value` arguments (excluding `__proto__`), and rejects `with` and `for`; every context property access in all branches must use static literal segments (rejecting dynamic bracket expressions such as `collections[which]`).
+Rule: strict-variables-and-escaping: `strictVariables` is enabled with `lenientIf` permitting optional checks in `if`, `elsif`, `unless`, and `default` input; all interpolated output is HTML-escaped (`&`, `<`, `>`, `"`, `'`) unless its exact internal value came from an authorized `trusted` path.
+Rule: clock-free-date: The built-in `date` filter formats only the instant its input names and never reads the clock. An input of `"now"` or `"today"`, or any other input that would need the current instant, fails evaluation with code UNSUPPORTED_TEMPLATE, so the same source and context always render byte-identical output.
+Rule: stable-identities: Template identity is deterministically derived from `name` and survives replacement and forget-then-define; `digest` is the SHA-256 hex digest of `source`.
+Rule: path-ownership-external: Templating enforces no source-origin lock on template names; `define` replaces an existing name when valid, leaving file-path uniqueness to `Filing`.
 ```
 
 ## Actions
 
 ```actions
-define(name: String, source: String) : returns (template: Template, changed: Flag)
-  where another origin owns name and source differs
+define (name: String, source: String) : returns (status: DefineStatus, template?: Template, changed?: Flag, code?: Code, message?: String, line?: Number, column?: Number)
+  where name is not nonempty well-formed text or source is not well-formed text
   then
-    refuses TEMPLATE_NAME_TAKEN "Another source already owns this template name."
-  where source is not valid Liquid in the supported engine
+    refuses DEFINE_INVALID_INPUT "Template name must be nonempty well-formed text and source must be well-formed text."
+  where name and source are valid text and source fails Liquid syntax parsing
   then
-    refuses TEMPLATE_SYNTAX "This Liquid template cannot be parsed."
-  where source uses a Liquid feature excluded above
+    leave Templates unchanged and set status to invalid with code TEMPLATE_SYNTAX, message, and any available line and column
+    returns status, template, changed, code, message, line, column
+  where name and source are valid text, source parses as Liquid, and source uses an unsupported Liquid tag, dynamic render, or dynamic property access
   then
-    refuses UNSUPPORTED_TEMPLATE "This Liquid feature is unsupported because its dependencies or escaping cannot be determined."
-  where some template has name and exactly source
+    leave Templates unchanged and set status to invalid with code UNSUPPORTED_TEMPLATE, message, and any available line and column
+    returns status, template, changed, code, message, line, column
+  where source is valid supported Liquid and a Template has name with the exact same source
   then
-    produce that template and changed false
-    returns template, changed
-  where source is valid, supported, and different
+    retain that Template unchanged with status defined and changed false
+    returns status, template, changed, code, message, line, column
+  where source is valid supported Liquid and no Template for name has the exact same source
   then
-    replace any template with name and its direct metadata
-    returns template, changed
+    add or replace the Template for name with its SHA-256 digest and direct render uses, preserving Template identity, with status defined and changed true
+    returns status, template, changed, code, message, line, column
 
-register(name: String, source: String, origin: String) : returns (template: Template, changed: Flag)
-  where origin is not Text
+forget (name: String) : returns (template: Template)
+  where name is not well-formed text or no Template has name
   then
-    refuses INVALID_TEMPLATE_ORIGIN "A template origin must be well-formed text."
-  where another origin owns name
+    refuses FORGET_TEMPLATE_NOT_FOUND "There is no such template."
+  where a Template has name
   then
-    refuses TEMPLATE_NAME_TAKEN "Another source already owns this template name."
-  where source is not valid Liquid in the supported engine
-  then
-    refuses TEMPLATE_SYNTAX "This Liquid template cannot be parsed."
-  where source uses a Liquid feature excluded above
-  then
-    refuses UNSUPPORTED_TEMPLATE "This Liquid feature is unsupported because its dependencies or escaping cannot be determined."
-  where true
-  then
-    atomically claim name for origin, define or replace its source, and return template and changed
-    returns template, changed
-
-forget(name: String) : returns (template: Template)
-  where no template has name
-  then
-    refuses TEMPLATE_NOT_FOUND "There is no such template."
-  where some template has name
-  then
-    delete that template and renderings directly of it
-    release its registered origin if present
+    remove that Template without altering previously recorded Evaluations snapshots
     returns template
 
-renderSource(subject: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (filling: Filling, output: String)
-  where source is not valid Liquid in the supported engine
+evaluateSource (subject: Subject, part: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (status: EvaluateStatus, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)
+  where part is not nonempty well-formed text, source is not well-formed text, a present sourceName is not well-formed text, or a present sourceLine is not a positive safe integer
   then
-    replace any Failure for subject with code TEMPLATE_SYNTAX and any available location
-    refuses TEMPLATE_SYNTAX "This Liquid template cannot be parsed."
-  where source uses a Liquid feature excluded above
+    refuses EVALUATE_SOURCE_INVALID_INPUT "Evaluation part, source, and optional source location metadata must be well-formed."
+  where inputs are well-formed and source fails syntax or subset validation, trusted paths/values are invalid, a referenced partial is missing or recursive, an undefined variable is printed, a `date` filter input needs the current instant, or Liquid evaluation fails
   then
-    replace any Failure for subject with code UNSUPPORTED_TEMPLATE and any available location
-    refuses UNSUPPORTED_TEMPLATE "This Liquid feature is unsupported because its dependencies or escaping cannot be determined."
-  where a trusted entry is not an exact path or wildcard declaration as defined above
+    leave any prior Evaluation for (subject, part) unchanged and set status to failed with normalized code (UNSUPPORTED_TEMPLATE for a clock-dependent `date` input), message, and any available source (applying sourceName and sourceLine offset for inline body errors), line, and column
+    returns status, output, code, message, source, line, column
+  where inputs are well-formed and inline Liquid evaluation succeeds
   then
-    replace any Failure for subject with code INVALID_TRUSTED_PATH and any available location
-    refuses INVALID_TRUSTED_PATH "A trusted path must contain one or more literal string segments."
-  where an exact trusted path or selected wildcard value does not name an own string value
-  then
-    replace any Failure for subject with code INVALID_TRUSTED_VALUE and any available location
-    refuses INVALID_TRUSTED_VALUE "A trusted path must name a string in the supplied context."
-  where some literal name in the source's tree is not defined
-  then
-    replace any Failure for subject with code USED_TEMPLATE_NOT_FOUND and any available location
-    refuses USED_TEMPLATE_NOT_FOUND "A rendered template is not defined."
-  where the source's tree is recursive
-  then
-    replace any Failure for subject with code RECURSIVE_TEMPLATE and any available location
-    refuses RECURSIVE_TEMPLATE "The template dependency tree is recursive."
-  where strict evaluation reads an undefined value
-  then
-    replace any Failure for subject with code UNDEFINED_VARIABLE and any available location
-    refuses UNDEFINED_VARIABLE "This Liquid template reads a context value that is not defined."
-  where evaluation otherwise fails
-  then
-    replace any Failure for subject with code TEMPLATE_FAILED and any available location
-    refuses TEMPLATE_FAILED "This Liquid template could not be evaluated."
-  where evaluation succeeds
-  then
-    replace any filling for subject with its dependency snapshot
-    clear any Failure for subject
-    returns filling, output
+    record the transitive partial Tree used by this evaluation in Evaluations for (subject, part) and set status to rendered with output
+    returns status, output, code, message, source, line, column
 
-renderTemplate(template: Template, subject: String, context: Values, trusted: Paths) : returns (rendering: Rendering, output: String)
-  where template is not in Templates
+evaluateTemplate (template: Template, subject: Subject, part: String, context: Values, trusted: Paths) : returns (status: EvaluateStatus, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)
+  where part is not nonempty well-formed text
   then
-    replace any Failure for subject with code TEMPLATE_NOT_FOUND and any available location
-    refuses TEMPLATE_NOT_FOUND "There is no such template."
-  where a trusted entry is not an exact path or wildcard declaration as defined above
+    refuses EVALUATE_TEMPLATE_INVALID_PART "Evaluation part must be nonempty well-formed text."
+  where part is valid and template is not in Templates
   then
-    replace any Failure for subject with code INVALID_TRUSTED_PATH and any available location
-    refuses INVALID_TRUSTED_PATH "A trusted path must contain one or more literal string segments."
-  where an exact trusted path or selected wildcard value does not name an own string value
+    leave any prior Evaluation for (subject, part) unchanged and set status to failed with code TEMPLATE_NOT_FOUND and message
+    returns status, output, code, message, source, line, column
+  where part is valid, template is in Templates, and trusted paths/values are invalid, a referenced partial is missing or recursive, an undefined variable is printed, a `date` filter input needs the current instant, or Liquid evaluation fails
   then
-    replace any Failure for subject with code INVALID_TRUSTED_VALUE and any available location
-    refuses INVALID_TRUSTED_VALUE "A trusted path must name a string in the supplied context."
-  where some literal name in the template's tree is not defined
+    leave any prior Evaluation for (subject, part) unchanged and set status to failed with normalized code (UNSUPPORTED_TEMPLATE for a clock-dependent `date` input), message, and any available template source, line, and column
+    returns status, output, code, message, source, line, column
+  where part is valid, template is in Templates, and template evaluation succeeds
   then
-    replace any Failure for subject with code USED_TEMPLATE_NOT_FOUND and any available location
-    refuses USED_TEMPLATE_NOT_FOUND "A rendered template is not defined."
-  where the template's tree is recursive
-  then
-    replace any Failure for subject with code RECURSIVE_TEMPLATE and any available location
-    refuses RECURSIVE_TEMPLATE "The template dependency tree is recursive."
-  where strict evaluation reads an undefined value
-  then
-    replace any Failure for subject with code UNDEFINED_VARIABLE and any available location
-    refuses UNDEFINED_VARIABLE "This Liquid template reads a context value that is not defined."
-  where evaluation otherwise fails
-  then
-    replace any Failure for subject with code TEMPLATE_FAILED and any available location
-    refuses TEMPLATE_FAILED "This Liquid template could not be evaluated."
-  where evaluation succeeds
-  then
-    replace any rendering for template and subject with its dependency snapshot
-    clear any Failure for subject
-    produce rendering and output
-    returns rendering, output
-
-attemptSource(subject: String, source: String, context: Values, trusted: Paths, sourceName?: String, sourceLine?: Number) : returns (status: AttemptStatus, filling?: Filling, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)
-  where renderSource would succeed
-  then
-    make the same state transition as renderSource and set status to rendered
-    returns status, filling, output, code, message, source, line, column
-  where renderSource would refuse with a declared template failure
-  then
-    make the same Failure transition as renderSource without refusing and set status to failed
-    returns status, filling, output, code, message, source, line, column
-
-attemptTemplate(channel: String, template: Template, subject: String, context: Values, trusted: Paths) : returns (status: AttemptStatus, rendering?: Rendering, output?: String, code?: Code, message?: String, source?: String, line?: Number, column?: Number)
-  where renderTemplate would succeed
-  then
-    make the same state transition as renderTemplate and set status to rendered; channel distinguishes independently coordinated callers without changing the result
-    returns status, rendering, output, code, message, source, line, column
-  where renderTemplate would refuse with a declared template failure
-  then
-    make the same Failure transition as renderTemplate without refusing and set status to failed; channel distinguishes independently coordinated callers without changing the result
-    returns status, rendering, output, code, message, source, line, column
+    record the template name and its transitive partial Tree in Evaluations for (subject, part) and set status to rendered with output
+    returns status, output, code, message, source, line, column
 ```
 
 ## Queries
 
 ```queries
 _template (name: String) : optional (template: Template, digest: String)
-  Returns the current Template for the name, or no row when the name has no
-  current Template.
+  answers the current Template identity and SHA-256 digest for exact name
+  answers no row when name is not well-formed text or has no current Template
 
-_uses (owner: Owner) : many (used: String)
-  A use is one supported literal render name. Returns the direct uses of a
-  Template or Filling, with no specified order. A Rendering or unknown owner
-  returns no rows.
+_tree (template: Template) : many (used: String)
+  answers the transitive literal render partial names reachable from template's current source
+  answers no rows when template is unknown or uses no partials
+  orders rows in depth-first first-mention order with each name once
 
-_tree (owner: Owner) : many (used: String)
-  Returns the transitive use closure of a Template, Filling, or Rendering in
-  depth-first, first-mention order, with each name once. For a Template, the
-  result describes its current source and currently defined tree. For a Filling
-  or Rendering, it is the tree snapshot used by that successful evaluation;
-  redefining or forgetting a template does not rewrite the snapshot. An unknown
-  owner returns no rows.
-
-_usedBy (name: String) : many (owner: Owner)
-  Returns Template and Filling owners that directly use the name. An unknown name
-  returns no rows. No order is specified.
-
-_reads (owner: Owner) : many (path: Keys)
-  A read is a nonempty literal context path. It means that the value at the path,
-  or a descendant of that value, may be inspected; the prefix meaning accounts
-  for values passed as render arguments. Analysis includes partials, render
-  arguments, assignments, and local scopes: a partial's global reads contribute
-  to its caller, but a partial argument does not become a false global read.
-  Returns unique paths in ascending lexicographic path order and a fresh Keys
-  list in every row. For a Template, the paths describe its current source and
-  currently defined tree. For a Filling or Rendering, they are the effective-read
-  snapshot used by that successful evaluation; redefining or forgetting a
-  template does not rewrite the snapshot. An unknown owner returns no rows.
-  Apart from these fresh path lists, query rows contain no mutable values.
-
-_failure (subject: String) : optional (code: Code, message: String, templateName?: String, line?: Number, column?: Number)
-  Returns the latest failed renderSource or renderTemplate for exactly the subject, or no row
-  when none is recorded. The code is one of the declared refusal codes, and message includes
-  safe failure-specific context when available.
-  templateName, line, and column are present and undefined when no corresponding
-  location is available.
-
-_failureLocation (subject: String, fallbackSource: String) : optional (source: String, line?: Number, column?: Number)
-  Returns no row when the subject has no recorded failure. For a recorded
-  failure, resolves a named location to that source and otherwise uses
-  fallbackSource. This lets a host composition report one diagnostic without
-  duplicating source-selection policy. Line and column are present and undefined
-  when unavailable.
-
-_filling (subject: String) : optional (filling: Filling, output: String)
-  Returns the last successful filling for the subject, or no row when that result
-  is absent.
-
-_rendering (template: Template, subject: String) : optional (rendering: Rendering, output: String)
-  Returns the last successful rendering for the template-and-subject key, or no
-  row when that result is absent.
-
-_of (rendering: Rendering) : optional (template: Template, subject: String, output: String)
-  Returns the last successful result for the Rendering identity, or no row when
-  that identity is unknown or absent.
+_subjectTree (subject: Subject, part: String) : many (used: String)
+  answers the recorded template and partial names from the latest successful evaluation of (subject, part)
+  answers no rows when part is not well-formed text or no successful Evaluation exists for (subject, part)
+  orders rows in depth-first first-mention order with each name once
 ```

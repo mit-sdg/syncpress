@@ -2,9 +2,9 @@ export type Diagnostic = {
   severity: "error" | "warning";
   code: string;
   message: string;
-  source?: string;
-  line?: number;
-  column?: number;
+  source?: string | undefined;
+  line?: number | undefined;
+  column?: number | undefined;
 };
 
 export type FeedPolicy = {
@@ -16,7 +16,11 @@ export type FeedPolicy = {
 
 export type SiteValue = null | boolean | number | string | SiteValue[] | { [key: string]: SiteValue };
 
+type SiteData = { [key: string]: SiteValue };
+
+/** Policy returned by a successful build, after defaults and domain normalization. */
 export type SitePolicy = {
+  site: SiteData & { basePath: string; origin?: string };
   paths: {
     content: string;
     templates: string;
@@ -24,8 +28,7 @@ export type SitePolicy = {
     assets: string;
     output: string;
   };
-  site: { [key: string]: SiteValue };
-  defaults: Array<{ index: number; match: string; values: { [key: string]: SiteValue } }>;
+  defaults: Array<{ index: number; match: string; values: SiteData }>;
   collections: Array<{
     name: string;
     match: string;
@@ -36,16 +39,25 @@ export type SitePolicy = {
       | { test: "exists"; field: string }
       | null;
   }>;
-  markdown: { extensions: string[]; raw: boolean; excerptSeparator: string };
-  images: { widths: number[]; formats: string[] };
+  markdown: {
+    extensions: Array<"tables" | "footnotes" | "strikethrough" | "autolinks">;
+    raw: boolean;
+    headingIds: boolean;
+    excerptSeparator: string;
+  };
+  images: {
+    widths: number[];
+    formats: Array<"avif" | "gif" | "jpeg" | "png" | "webp" | "original">;
+  };
   deploy: {
     nojekyll: boolean;
     requireNotFound: boolean;
     sitemap: boolean;
     feed?: FeedPolicy;
-    redirects: Array<{ from: string; to: string }>;
-    pagination: Array<{
-      name: string;
+    /** Maps each canonical source route to its target. */
+    redirects: Record<string, string>;
+    /** Maps each configured series name to its policy. */
+    pagination: Record<string, {
       collection: string;
       perPage: number;
       route: string;
@@ -78,23 +90,28 @@ export type DevelopmentServer = {
 export type InspectionResult = {
   target: string;
   owner: string;
-  route?: string;
-  source?: { path: string; digest: string };
-  template?: { name: string; digest: string; tree: unknown };
-  layers: unknown[];
-  origins: unknown[];
-  rendering?: unknown;
-  renderings: unknown[];
+  route?: string | undefined;
+  source?: { path: string; digest: string } | undefined;
+  template?: { name: string; digest: string; tree: string[] } | undefined;
+  layers: Array<{ layer: string; rank: number; values: SiteData }>;
+  origins: Array<{ path: string[]; rank: number; layer: string }>;
+  rendering?: {
+    attempt: number;
+    state: "OPEN" | "COMMITTED" | "ABORTED";
+    body?: string | undefined;
+    layout?: string | undefined;
+  } | undefined;
+  renderings: Array<{ conversion: string; profile: string; digest: string }>;
   memberships: Array<{ collection: string; name: string; index: number }>;
   dependencies: {
-    state: Array<{ state: string }>;
-    reason?: string;
+    state: Array<{ state: "observed" }>;
+    reason?: undefined;
     inputs: Array<{ input: string }>;
   };
-  outputs: Array<{ path: string; digest: string; medium: string }>;
+  outputs: Array<{ path: string; claim: string; digest: string; medium: string }>;
   claims: Array<{ owner: string; address: string }>;
   diagnostics: Array<Diagnostic & {
-    related: Array<{ source: string; line?: number; column?: number; note: string }>;
+    related: Array<{ source: string; line?: number | undefined; column?: number | undefined; note: string }>;
   }>;
 };
 
