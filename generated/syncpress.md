@@ -1016,11 +1016,19 @@ Authored path: `fullSite.assets.RelativeBodyReference`.
 - Covered by [Assets](../design/compositions/Assets.md), line 18.
 
 ```view
-relative body references in (source) — inputs (source); outputs (producer, file, pagePath, reference, raw, role, status); bindings (subject, kind) — answers any number of (producer, file, pagePath, reference, raw, role, status)
+relative body references in (source) — inputs (source); outputs (producer, file, pagePath, reference, raw, role, status); bindings (subject, kind, root, matches) — answers any number of (producer, file, pagePath, reference, raw, role, status)
   where
     Referencing._source (source) has (part: "body", subject)
-    view "authored routed page" has (file, owner: producer, path: pagePath)
+    Filing._named (name: "content") has (root)
+    Filing._under (prefix: "", root) has (file, path: pagePath)
     subject is pageSubjectForFile (file)
+    producer is routeOwnerForFile (file)
+    Routing._address (owner: producer)
+    matches is patternMatches (path: pagePath, pattern: "**/*.{md,html}")
+    matches is among [true]
+    DocumentParsing._document (subject: file)
+    Layering._present (subject: file)
+    Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
     Referencing._references (source) has (raw, reference, role)
     kind is targetKind (target: raw)
     kind is among ["relative"]
@@ -1543,9 +1551,12 @@ Authored path: `fullSite.assets.ResponsiveBodyImageEmbedding`.
 - Covered by [Assets](../design/compositions/Assets.md), line 133.
 
 ```view
-responsive body image awaiting an answer — inputs (); outputs (producer, reference, raw, target, path, assetOwner, original); bindings (source) — answers any number of (producer, reference, raw, target, path, assetOwner, original)
+responsive body image awaiting an answer — inputs (); outputs (producer, reference, raw, target, path, assetOwner, original); bindings (source, kind) — answers any number of (producer, reference, raw, target, path, assetOwner, original)
   where
     Referencing._allUnanswered (part: "body") has (reference, source)
+    Referencing._reference (reference) has (raw, role: "image")
+    kind is targetKind (target: raw)
+    kind is among ["relative"]
     view "raster image references in (source)" with (source) has (assetOwner, path, producer, raw, reference, target)
     whether Transcoding._original (subject: target) has (original)
 ```
@@ -2012,6 +2023,9 @@ Authored path: `fullSite.assets.AnswerCopiedBodyAssets`.
 when Manifesting.intend (claim, path, producer, status: "staged")
 where
   Referencing._allUnanswered (part: "body") has (reference, source)
+  Referencing._reference (reference) has (raw)
+  kind is targetKind (target: raw)
+  kind is among ["relative"]
   view "copyable references in (source)" with (source) has (assetOwner, path, producer, raw, reference)
   claim is artifactClaimForOwner (owner: assetOwner)
   projected is outputPathAddress (path)
@@ -2137,8 +2151,16 @@ Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
 ```reaction
 when Referencing.scan (part: "body", subject, source)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "unrouted content assets in (source)" with (source) has (path: assetPath, raw)
   route is outputPathAddress (path: assetPath)
   address is retargetReference (original: raw, replacement: route)
@@ -2172,8 +2194,16 @@ Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
 ```reaction
 when Referencing.scan (part: "body", subject, source)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "relative body references in (source)" with (source) has (status: "invalid")
 then
   Diagnosing.report (code: "INVALID_LOCAL_REFERENCE", message: "The local reference is not a valid address.", scope: "references", severity: "error", source: path)
@@ -2204,8 +2234,16 @@ Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
 ```reaction
 when Referencing.scan (part: "body", subject, source)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "relative body references in (source)" with (source) has (raw, status: "missing")
   address is prospectiveLocalReferenceAddress (sourcePath: path, target: raw)
   address is among [""]
@@ -2238,8 +2276,16 @@ Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
 ```reaction
 when Referencing.scan (part: "body", subject, source)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "relative body references in (source)" with (source) has (status: "outside")
 then
   Diagnosing.report (code: "OUTSIDE_LOCAL_REFERENCE", message: "A local reference escapes the content root.", scope: "references", severity: "error", source: path)
@@ -2270,8 +2316,16 @@ Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
 ```reaction
 when Referencing.scan (part: "body", subject, source)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "resolved local body references in (source)" with (source) has (assetOwner, raw)
   Routing._address (owner: assetOwner) has (address: route)
   address is retargetReference (original: raw, replacement: route)
@@ -2305,8 +2359,16 @@ Authored path: `fullSite.assets.DiagnoseInvalidBodyReferences`.
 ```reaction
 when Referencing.scan (part: "body", subject, source)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "resolved local body references in (source)" with (source) has (assetOwner, raw, target)
   no Routing._address (owner: assetOwner)
   DocumentParsing._document (subject: target)
@@ -5059,7 +5121,15 @@ Authored path: `fullSite.rendering.BegunPageAttemptsFillBodies`.
 ```reaction
 when Manifesting.beginAttempt (producer)
 where
-  view "authored routed page" has (body, bodyLine, file, owner: producer, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file) has (body, bodyLine)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "rendering selection for (file)" with (file)
   subject is pageSubjectForFile (file)
   trusted is trustedBodyPaths
@@ -5178,8 +5248,8 @@ Authored path: `fullSite.rendering.DiagnoseAndAbortPageManifestFailures`.
 ```reaction
 when Manifesting.intend (path: artifact, producer, code, detail: message, status)
 where
-  view "authored routed page" has (owner: producer, path)
   status is among ["contested", "invalid"]
+  view "authored routed page" has (owner: producer, path)
 then
   Diagnosing.report (code, message, scope: artifact, severity: "error", source: path)
 ```
@@ -5223,8 +5293,16 @@ Authored path: `fullSite.rendering.FilledBodiesConvert`.
 ```reaction
 when Templating.evaluateSource (part: "body", subject, output: source, status: "rendered")
 where
-  view "authored routed page" has (file, owner: producer)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   Manifesting._openFor (producer)
   view "rendering selection for (file)" with (file) has (profileName)
   Converting._profile (name: profileName) has (profile)
@@ -5240,7 +5318,15 @@ Authored path: `fullSite.rendering.InvalidPageSelectionsDiagnoseAndAbort`.
 ```reaction
 when Manifesting.beginAttempt (producer)
 where
-  view "authored routed page" has (file, owner: producer, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "invalid rendering selection for (file)" with (file) has (code, detail)
 then
   Diagnosing.report (code, message: detail, scope: "rendering", severity: "error", source: path)
@@ -5269,8 +5355,16 @@ Authored path: `fullSite.rendering.MissingBodyProfilesDiagnoseAndAbort`.
 ```reaction
 when Templating.evaluateSource (part: "body", subject, status: "rendered")
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "rendering selection for (file)" with (file) has (profileName)
   no Converting._profile (name: profileName)
 then
@@ -5300,8 +5394,16 @@ Authored path: `fullSite.rendering.MissingBodyScansLayoutsDiagnoseAndAbort`.
 ```reaction
 when Referencing.scan (part: "body", subject, completed: true)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "rendering selection for (file)" with (file) has (templateName)
   no Templating._template (name: templateName)
 then
@@ -5331,8 +5433,16 @@ Authored path: `fullSite.rendering.MissingResolvedLayoutsDiagnoseAndAbort`.
 ```reaction
 when Referencing.resolve (completed: true, part: "body", status: "resolved", subject)
 where
-  view "authored routed page" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "rendering selection for (file)" with (file) has (templateName)
   no Templating._template (name: templateName)
 then
@@ -5387,8 +5497,16 @@ Authored path: `fullSite.rendering.ResolvedBodyScansRenderLayouts`.
 ```reaction
 when Referencing.resolve (completed: true, part: "body", status: "resolved", subject)
 where
-  view "authored routed page" has (file, owner: producer)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   Manifesting._openFor (producer)
   view "rendering selection for (file)" with (file) has (templateName)
   Templating._template (name: templateName) has (template)
@@ -5405,8 +5523,16 @@ Authored path: `fullSite.rendering.ResolvedLayoutScansStagePages`.
 ```reaction
 when Referencing.resolve (completed: true, part: "layout", status: "resolved", subject)
 where
-  view "authored routed page" has (address, file, owner: producer)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path: sourcePath)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer) has (address)
+  matches is patternMatches (path: sourcePath, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   Manifesting._openFor (producer) has (attempt)
   Referencing._finished (part: "layout", subject) has (text)
   path is addressOutputPath (address)
@@ -5423,8 +5549,16 @@ Authored path: `fullSite.rendering.SettledBodyScansRenderLayouts`.
 ```reaction
 when Referencing.scan (part: "body", subject, completed: true)
 where
-  view "authored routed page" has (file, owner: producer)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   Manifesting._openFor (producer)
   view "rendering selection for (file)" with (file) has (templateName)
   Templating._template (name: templateName) has (template)
@@ -5441,8 +5575,16 @@ Authored path: `fullSite.rendering.SettledLayoutScansStagePages`.
 ```reaction
 when Referencing.scan (part: "layout", subject, completed: true)
 where
-  view "authored routed page" has (address, file, owner: producer)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path: sourcePath)
   subject is pageSubjectForFile (file)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer) has (address)
+  matches is patternMatches (path: sourcePath, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   Manifesting._openFor (producer) has (attempt)
   Referencing._finished (part: "layout", subject) has (text)
   path is addressOutputPath (address)
@@ -5459,10 +5601,18 @@ Authored path: `fullSite.rendering.StagedPageHtmlCommitsAttempt`.
 ```reaction
 when Manifesting.intend (attempt, claim, path, producer, status: "staged")
 where
-  view "authored routed page" has (address, owner: producer)
   claim is artifactClaimForOwner (owner: producer)
-  path is addressOutputPath (address)
   Manifesting._openFor (producer) has (attempt)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path: sourcePath)
+  producer is routeOwnerForFile (file)
+  Routing._address (owner: producer) has (address)
+  matches is patternMatches (path: sourcePath, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
+  path is addressOutputPath (address)
 then
   Manifesting.commitAttempt (attempt, producer)
 ```
@@ -5828,7 +5978,14 @@ Authored path: `fullSite.sources.ClaimPublishedPageRoutes`.
 ```reaction
 when Layering.setLayers (subject: file)
 where
-  view "published content document" has (file, owner)
+  Filing._named (name: "content") has (root)
+  Filing._file (file) has (path, root)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
+  owner is routeOwnerForFile (file)
   no Layering._value (path: ["build", "route"], subject: file)
   Filing._file (file) has (path)
   address is deriveAddress (path)
@@ -5846,7 +6003,14 @@ Authored path: `fullSite.sources.ClaimPublishedPageRoutes`.
 ```reaction
 when Layering.setLayers (subject: file)
 where
-  view "published content document" has (file, owner)
+  Filing._named (name: "content") has (root)
+  Filing._file (file) has (path, root)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
+  owner is routeOwnerForFile (file)
   Layering._value (path: ["build", "route"], subject: file) has (value)
   valid is isStringLayerValue (value)
   valid is among [true]
@@ -5863,11 +6027,20 @@ Authored path: `fullSite.sources.ConvertRoutedPageExcerpts`.
 ```reaction
 when Routing.claim (owner, status: "claimed")
 where
-  view "authored routed page" has (body, data, file, owner, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  owner is routeOwnerForFile (file)
+  Routing._address (owner)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file) has (body)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "accepted Markdown settings" has (markdown)
   separator is excerptSeparator (markdown)
   hasExcerpt is hasRawExcerpt (body, separator)
   hasExcerpt is among [true]
+  Layering._resolved (subject: file) has (values: data)
   valid is pageSelectionValid (data, path)
   valid is among [true]
   profileName is selectPageProfile (data, path)
@@ -5910,8 +6083,8 @@ Authored path: `fullSite.sources.DiagnoseContentRouteClaims`.
 ```reaction
 when Routing.claim (owner, code, detail, holder, status)
 where
-  view "published content document" has (owner, path)
   status is among ["taken", "invalid"]
+  view "published content document" has (owner, path)
 then
   Diagnosing.report (code, message: detail, scope: "routing", severity: "error", source: path)
 ```
@@ -5952,11 +6125,20 @@ Authored path: `fullSite.sources.DiagnoseExcerptSelections`.
 ```reaction
 when Routing.claim (owner, status: "claimed")
 where
-  view "authored routed page" has (body, data, owner, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  owner is routeOwnerForFile (file)
+  Routing._address (owner)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file) has (body)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "accepted Markdown settings" has (markdown)
   separator is excerptSeparator (markdown)
   hasExcerpt is hasRawExcerpt (body, separator)
   hasExcerpt is among [true]
+  Layering._resolved (subject: file) has (values: data)
   valid is pageSelectionValid (data, path)
   valid is among [true]
   profileName is selectPageProfile (data, path)
@@ -5973,11 +6155,20 @@ Authored path: `fullSite.sources.DiagnoseExcerptSelections`.
 ```reaction
 when Routing.claim (owner, status: "claimed")
 where
-  view "authored routed page" has (body, data, owner, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  owner is routeOwnerForFile (file)
+  Routing._address (owner)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file) has (body)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "accepted Markdown settings" has (markdown)
   separator is excerptSeparator (markdown)
   hasExcerpt is hasRawExcerpt (body, separator)
   hasExcerpt is among [true]
+  Layering._resolved (subject: file) has (values: data)
   valid is pageSelectionValid (data, path)
   valid is among [false]
   code is pageSelectionError (data, path)
@@ -6052,7 +6243,13 @@ Authored path: `fullSite.sources.DiagnoseUnclaimableContentRoutes`.
 ```reaction
 when Layering.setLayers (subject: file)
 where
-  view "published content document" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._file (file) has (path, root)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   Layering._value (path: ["build", "route"], subject: file) has (value)
   valid is isStringLayerValue (value)
   valid is among [false]
@@ -6070,7 +6267,13 @@ Authored path: `fullSite.sources.DiagnoseUnclaimableContentRoutes`.
 ```reaction
 when Layering.setLayers (subject: file)
 where
-  view "published content document" has (file, path)
+  Filing._named (name: "content") has (root)
+  Filing._file (file) has (path, root)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   no Layering._value (path: ["build", "route"], subject: file)
   address is deriveAddress (path)
   address is among [""]
@@ -6130,7 +6333,15 @@ Authored path: `fullSite.sources.IndexUnexcerptedPagesInCatalogs`.
 ```reaction
 when Routing.claim (owner, status: "claimed")
 where
-  view "authored routed page" has (body, file, owner, path)
+  Filing._named (name: "content") has (root)
+  Filing._under (prefix: "", root) has (file, path)
+  owner is routeOwnerForFile (file)
+  Routing._address (owner)
+  matches is patternMatches (path, pattern: "**/*.{md,html}")
+  matches is among [true]
+  DocumentParsing._document (subject: file) has (body)
+  Layering._present (subject: file)
+  Layering._flag (otherwise: true, path: ["build", "publish"], subject: file) has (value: true)
   view "accepted Markdown settings" has (markdown)
   separator is excerptSeparator (markdown)
   hasExcerpt is hasRawExcerpt (body, separator)

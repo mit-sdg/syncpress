@@ -54,14 +54,26 @@ export function isPortableGlob(value: unknown): value is string {
   }
 }
 
-export function portableGlobMatches(pattern: unknown, path: unknown): boolean | undefined {
-  if (typeof pattern !== "string" || typeof path !== "string") return undefined;
-  try {
-    return compilePortableGlob(pattern)(path);
-  } catch {
-    return undefined;
-  }
-}
+export const portableGlobMatches = (() => {
+  // Fixed options make compiled matchers reusable across builds. Bound memory
+  // because projects can supply arbitrarily many different default globs.
+  const cache = new Map<string, (path: string) => boolean>();
+  const limit = 256;
+  return (pattern: unknown, path: unknown): boolean | undefined => {
+    if (typeof pattern !== "string" || typeof path !== "string") return undefined;
+    try {
+      let matcher = cache.get(pattern);
+      if (matcher === undefined) {
+        matcher = compilePortableGlob(pattern);
+        if (cache.size === limit) cache.delete(cache.keys().next().value!);
+        cache.set(pattern, matcher);
+      }
+      return matcher(path);
+    } catch {
+      return undefined;
+    }
+  };
+})();
 
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.isWellFormed();

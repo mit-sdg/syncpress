@@ -5,9 +5,27 @@ import { RouteOwnerLabel } from "./route-owner-label.ts";
 
 const { Cataloging, Configuring, Converting, Diagnosing, DocumentParsing, Filing, Layering, Manifesting, Routing, Templating } = K;
 
-export const ContentDocumentFile = view("authored content document file", (_in, { file, path }, { root, matches }) => where(
+const documentPattern = "**/*.{md,html}";
+const documentPath = (path: symbol, matches: symbol) => [
+  compute(C.patternMatches, { pattern: documentPattern, path }, matches), is.among(matches, [true]),
+] as const;
+const contentFiles = (root: symbol, file: symbol, path: symbol) => [
   Filing._named({ name: "content" }).is({ root }), Filing._under({ root, prefix: "" }).is({ file, path }),
-  compute(C.patternMatches, { pattern: "**/*.{md,html}", path }, matches), is.among(matches, [true]),
+] as const;
+type Parsed = { body: symbol; bodyLine?: symbol };
+function publicationFacts(file: symbol, parsed?: Parsed) {
+  const document = DocumentParsing._document({ subject: file });
+  const parsedDocument = parsed === undefined ? document : parsed.bodyLine === undefined
+    ? document.is({ body: parsed.body })
+    : document.is({ body: parsed.body, bodyLine: parsed.bodyLine });
+  return [
+    parsedDocument, Layering._present({ subject: file }),
+    Layering._flag({ subject: file, path: ["build", "publish"], otherwise: true }).is({ value: true }),
+  ] as const;
+}
+
+export const ContentDocumentFile = view("authored content document file", (_in, { file, path }, { root, matches }) => where(
+  ...contentFiles(root, file, path), ...documentPath(path, matches),
 )).many();
 const DocumentLayerRow = view("layer row for document file (file)", ({ file }, { rank, values }, { configFile, entry, pattern, matches, path }) => [
   where(
@@ -22,13 +40,39 @@ const DocumentLayerSpecs = former("complete layer list for (file)", ({ file }, {
   each(DocumentLayerRow({ file }).is({ rank, values })).form({ rank, values }),
 );
 export const PublishedContentDocument = view("published content document", (_in, { file, path, body, bodyLine, owner, data }) => where(
-  ContentDocumentFile({}).is({ file, path }), DocumentParsing._document({ subject: file }).is({ body, bodyLine }),
-  Layering._present({ subject: file }), Layering._flag({ subject: file, path: ["build", "publish"], otherwise: true }).is({ value: true }),
+  ContentDocumentFile({}).is({ file, path }), ...publicationFacts(file, { body, bodyLine }),
   Layering._resolved({ subject: file }).is({ values: data }), compute(C.routeOwnerForFile, { file }, owner),
 )).many();
 export const AuthoredRoutedPage = view("authored routed page", (_in, { file, path, body, bodyLine, owner, data, address }) => where(
   PublishedContentDocument({}).is({ file, path, body, bodyLine, owner, data }), Routing._address({ owner }).is({ address }),
 )).many();
+
+// Narrow the same authored relation before testing publication or reading payloads.
+// Matching a view's output would first materialize the entire unkeyed view.
+type SourceCandidate = { root: symbol; file: symbol; path: symbol; matches: symbol };
+function publishedFile({ root, file, path, matches }: SourceCandidate) {
+  return [
+    Filing._named({ name: "content" }).is({ root }), Filing._file({ file }).is({ root, path }),
+    ...documentPath(path, matches), ...publicationFacts(file),
+  ] as const;
+}
+type PageCandidate = SourceCandidate & { owner: symbol; address?: symbol };
+function routedPublication({ file, path, matches, owner, address }: PageCandidate, parsed?: Parsed) {
+  const route = Routing._address({ owner });
+  return [
+    compute(C.routeOwnerForFile, { file }, owner), address === undefined ? route : route.is({ address }),
+    ...documentPath(path, matches), ...publicationFacts(file, parsed),
+  ] as const;
+}
+export function authoredPageByOwner(page: PageCandidate, parsed?: Parsed) {
+  return [...contentFiles(page.root, page.file, page.path), ...routedPublication(page, parsed)] as const;
+}
+export function authoredPageBySubject({ subject, ...page }: PageCandidate & { subject: symbol }) {
+  return [
+    ...contentFiles(page.root, page.file, page.path), compute(C.pageSubjectForFile, { file: page.file }, subject),
+    ...routedPublication(page),
+  ] as const;
+}
 const PublicationCard = former("publication card for (file)", ({ file }, { path, address, data, excerpt, owner }) => where(
   Filing._file({ file }).is({ path }), Layering._resolved({ subject: file }).is({ values: data }),
   compute(C.routeOwnerForFile, { file }, owner), Routing._address({ owner }).is({ address }),
@@ -66,16 +110,18 @@ const SetDocumentLayers = reaction(({ file }) =>
   when(DocumentParsing.parseDocument({ subject: file }).responds({ status: "parsed" }))
     .then(Layering.setLayers({ subject: file, layers: DocumentLayerSpecs({ file }) as unknown as Parameters<typeof Layering.setLayers>[0]["layers"] })),
 );
-const ClaimPublishedPageRoutes = reaction(({ file, path, owner, value, valid, address, nonempty }) =>
-  when(Layering.setLayers({ subject: file }).responds({})).where(PublishedContentDocument({}).is({ file, owner })).then(
+const ClaimPublishedPageRoutes = reaction(({ file, path, owner, value, valid, address, nonempty, root, matches }) =>
+  when(Layering.setLayers({ subject: file }).responds({})).where(
+    ...publishedFile({ file, path, root, matches }), compute(C.routeOwnerForFile, { file }, owner),
+  ).then(
     where(Layering._value({ subject: file, path: ["build", "route"] }).is({ value }), compute(C.isStringLayerValue, { value }, valid),
       is.among(valid, [true]), compute(C.asStringLayerValue, { value }, address)).then(Routing.claim({ owner, address })).named("explicit"),
     where(no(Layering._value({ subject: file, path: ["build", "route"] })), Filing._file({ file }).is({ path }), compute(C.deriveAddress, { path }, address),
       compute(C.isNonemptyBoundaryText, { value: address }, nonempty), is.among(nonempty, [true])).then(Routing.claim({ owner, address })).named("derived"),
   ),
 );
-const DiagnoseUnclaimableContentRoutes = reaction(({ file, path, value, valid, address }) =>
-  when(Layering.setLayers({ subject: file }).responds({})).where(PublishedContentDocument({}).is({ file, path })).then(
+const DiagnoseUnclaimableContentRoutes = reaction(({ file, path, value, valid, address, root, matches }) =>
+  when(Layering.setLayers({ subject: file }).responds({})).where(...publishedFile({ file, path, root, matches })).then(
     where(Layering._value({ subject: file, path: ["build", "route"] }).is({ value }), compute(C.isStringLayerValue, { value }, valid), is.among(valid, [false]))
       .then(Diagnosing.report({ scope: "routing", severity: "error", source: path, code: "INVALID_ADDRESS", message: "A configured route must be canonical text." })).named("non-text"),
     where(no(Layering._value({ subject: file, path: ["build", "route"] })), compute(C.deriveAddress, { path }, address), is.among(address, [""]))
@@ -84,23 +130,25 @@ const DiagnoseUnclaimableContentRoutes = reaction(({ file, path, value, valid, a
 );
 const DiagnoseContentRouteClaims = reaction(({ owner, status, holder, path, code, detail, diagnostic, label }) =>
   when(Routing.claim({ owner }).responds({ status, holder, code, detail })).where(
-    PublishedContentDocument({}).is({ owner, path }), is.among(status, ["taken", "invalid"]),
+    is.among(status, ["taken", "invalid"]), PublishedContentDocument({}).is({ owner, path }),
   ).then(Diagnosing.report({ scope: "routing", severity: "error", source: path, code, message: detail }).responds({ diagnostic }))
     .then(where(is.among(status, ["taken"]), RouteOwnerLabel({ owner: holder }).is({ label }))
       .then(Diagnosing.addRelatedLocation({ diagnostic, source: label, note: "Competing route owner" }))),
 );
-const ConvertRoutedPageExcerpts = reaction(({ owner, file, body, path, data, markdown, separator, hasExcerpt, valid, profileName, profile, source }) =>
+const ConvertRoutedPageExcerpts = reaction(({ owner, file, body, path, data, markdown, separator, hasExcerpt, valid, profileName, profile, source, root, matches }) =>
   when(Routing.claim({ owner }).responds({ status: "claimed" })).where(
-    AuthoredRoutedPage({}).is({ owner, file, body, path, data }), ConfiguredMarkdown({}).is({ markdown }),
+    ...authoredPageByOwner({ root, matches, file, path, owner }, { body }), ConfiguredMarkdown({}).is({ markdown }),
     compute(C.excerptSeparator, { markdown }, separator), compute(C.hasRawExcerpt, { body, separator }, hasExcerpt), is.among(hasExcerpt, [true]),
+    Layering._resolved({ subject: file }).is({ values: data }),
     compute(C.pageSelectionValid, { path, data }, valid), is.among(valid, [true]), compute(C.selectPageProfile, { path, data }, profileName),
     Converting._profile({ name: profileName }).is({ profile }), compute(C.selectRawExcerpt, { body, separator }, source),
   ).then(Converting.convert({ subject: file, part: "excerpt", profile, source })),
 );
-const DiagnoseExcerptSelections = reaction(({ owner, body, path, data, markdown, separator, hasExcerpt, valid, profileName, code, detail }) =>
+const DiagnoseExcerptSelections = reaction(({ owner, file, body, path, data, markdown, separator, hasExcerpt, valid, profileName, code, detail, root, matches }) =>
   when(Routing.claim({ owner }).responds({ status: "claimed" })).where(
-    AuthoredRoutedPage({}).is({ owner, body, path, data }), ConfiguredMarkdown({}).is({ markdown }),
+    ...authoredPageByOwner({ root, matches, file, path, owner }, { body }), ConfiguredMarkdown({}).is({ markdown }),
     compute(C.excerptSeparator, { markdown }, separator), compute(C.hasRawExcerpt, { body, separator }, hasExcerpt), is.among(hasExcerpt, [true]),
+    Layering._resolved({ subject: file }).is({ values: data }),
     compute(C.pageSelectionValid, { path, data }, valid),
   ).then(
     where(is.among(valid, [false]), compute(C.pageSelectionError, { path, data }, code), compute(C.pageSelectionErrorDetail, { path, data }, detail))
@@ -119,9 +167,9 @@ const IndexExcerptedPagesInCatalogs = reaction(({ file, path, catalog }) =>
     AuthoredRoutedPage({}).is({ file, path }), Cataloging._catalogs({}).is({ catalog }),
   ).then(Cataloging.index({ catalog, item: file, path, tiebreak: path, card: PublicationCard({ file }) })),
 );
-const IndexUnexcerptedPagesInCatalogs = reaction(({ owner, file, path, body, markdown, separator, hasExcerpt, catalog }) =>
+const IndexUnexcerptedPagesInCatalogs = reaction(({ owner, file, path, body, markdown, separator, hasExcerpt, catalog, root, matches }) =>
   when(Routing.claim({ owner }).responds({ status: "claimed" })).where(
-    AuthoredRoutedPage({}).is({ owner, file, path, body }), ConfiguredMarkdown({}).is({ markdown }),
+    ...authoredPageByOwner({ root, matches, file, path, owner }, { body }), ConfiguredMarkdown({}).is({ markdown }),
     compute(C.excerptSeparator, { markdown }, separator), compute(C.hasRawExcerpt, { body, separator }, hasExcerpt), is.among(hasExcerpt, [false]),
     Cataloging._catalogs({}).is({ catalog }),
   ).then(Cataloging.index({ catalog, item: file, path, tiebreak: path, card: PublicationCard({ file }) })),

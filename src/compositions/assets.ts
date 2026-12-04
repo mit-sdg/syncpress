@@ -1,7 +1,7 @@
 import { compute, earlier, is, no, reaction, view, when, where, whether } from "@mit-sdg/sync-engine/language";
 import { computations as C, concepts as K } from "@syncpress/concepts";
 import { ConfiguredPaths, SiteUrl } from "./configuration.ts";
-import { AuthoredRoutedPage } from "./sources.ts";
+import { AuthoredRoutedPage, authoredPageBySubject } from "./sources.ts";
 
 const { Diagnosing, DocumentParsing, Embedding, Filing, Manifesting, Paginating, Referencing, Routing, Transcoding } = K;
 const raster = "**/*.{avif,gif,jpeg,jpg,png,webp}";
@@ -9,9 +9,10 @@ const copyRoles = ["image-candidate", "source-candidate", "input-image", "poster
   "base", "link-resource", "media", "script", "frame", "embedded-resource", "track"];
 const refWarning = "No generated route or output file matches this reference.";
 
-const RelativeBodyReference = view("relative body references in (source)", ({ source }, { producer, file, pagePath, reference, raw, role, status }, { subject, kind }) => where(
-  Referencing._source({ source }).is({ subject, part: "body" }), AuthoredRoutedPage({}).is({ file, owner: producer, path: pagePath }),
-  compute(C.pageSubjectForFile, { file }, subject), Referencing._references({ source }).is({ reference, raw, role }),
+const RelativeBodyReference = view("relative body references in (source)", ({ source }, { producer, file, pagePath, reference, raw, role, status }, { subject, kind, root, matches }) => where(
+  Referencing._source({ source }).is({ subject, part: "body" }),
+  ...authoredPageBySubject({ root, file, path: pagePath, matches, owner: producer, subject }),
+  Referencing._references({ source }).is({ reference, raw, role }),
   compute(C.targetKind, { target: raw }, kind), is.among(kind, ["relative"]), Filing._resolution({ file, address: raw }).is({ status }),
 )).many();
 const ResolvedLocalBodyReference = view("resolved local body references in (source)", ({ source }, { producer, file, pagePath, reference, raw, role, target, path, assetOwner }, { root }) => where(
@@ -32,8 +33,10 @@ const CopyableBodyAsset = view("copyable references in (source)", ({ source }, {
   where(UnroutedContentBodyAsset({ source }).is({ producer, reference, raw, role: "image", target, path, assetOwner }),
     compute(C.patternMatches, { pattern: raster, path }, matches), is.among(matches, [false])),
 ]).many();
-const ResponsiveBodyImageEmbedding = view("responsive body image awaiting an answer", (_in, { producer, reference, raw, target, path, assetOwner, original }, { source }) => where(
+const ResponsiveBodyImageEmbedding = view("responsive body image awaiting an answer", (_in, { producer, reference, raw, target, path, assetOwner, original }, { source, kind }) => where(
   Referencing._allUnanswered({ part: "body" }).is({ source, reference }),
+  Referencing._reference({ reference }).is({ role: "image", raw }),
+  compute(C.targetKind, { target: raw }, kind), is.among(kind, ["relative"]),
   RasterBodyAssetReference({ source }).is({ producer, reference, raw, target, path, assetOwner }),
   whether(Transcoding._original({ subject: target }).is({ original })),
 )).many();
@@ -85,17 +88,19 @@ const StageCopyableBodyAssets = reaction(({ source, producer, raw, target, path,
     Filing._file({ file: target }).is({ content }), compute(C.artifactClaimForOwner, { owner: assetOwner }, claim),
   ).then(Manifesting.intend({ producer, path, claim, attempt, content, medium: "application/octet-stream" })),
 );
-const AnswerCopiedBodyAssets = reaction(({ producer, claim, path, source, reference, raw, assetOwner, projected, address, valid }) =>
+const AnswerCopiedBodyAssets = reaction(({ producer, claim, path, source, reference, raw, assetOwner, projected, address, valid, kind }) =>
   when(Manifesting.intend({ producer, claim, path }).responds({ status: "staged" })).where(
     Referencing._allUnanswered({ part: "body" }).is({ source, reference }),
+    Referencing._reference({ reference }).is({ raw }),
+    compute(C.targetKind, { target: raw }, kind), is.among(kind, ["relative"]),
     CopyableBodyAsset({ source }).is({ producer, reference, raw, path, assetOwner }), compute(C.artifactClaimForOwner, { owner: assetOwner }, claim),
     compute(C.outputPathAddress, { path }, projected), compute(C.retargetReference, { replacement: projected, original: raw }, address),
     compute(C.isNonemptyBoundaryText, { value: address }, valid), is.among(valid, [true]),
   ).then(Referencing.resolve({ reference, form: "address", value: address })),
 );
-const DiagnoseInvalidBodyReferences = reaction(({ source, subject, file, path, producer, attempt, state, raw, target, assetOwner, assetPath, route, address }) =>
+const DiagnoseInvalidBodyReferences = reaction(({ source, subject, file, path, producer, attempt, state, raw, target, assetOwner, assetPath, route, address, root, matches }) =>
   when(Referencing.scan({ part: "body", subject }).responds({ source })).where(
-    AuthoredRoutedPage({}).is({ file, path }), compute(C.pageSubjectForFile, { file }, subject),
+    ...authoredPageBySubject({ root, file, path, matches, owner: producer, subject }),
   ).then(
     where(RelativeBodyReference({ source }).is({ status: "outside" }))
       .then(Diagnosing.report({ scope: "references", severity: "error", source: path, code: "OUTSIDE_LOCAL_REFERENCE", message: "A local reference escapes the content root." }).responds({})).named("outside"),
