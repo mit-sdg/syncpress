@@ -17,27 +17,21 @@ forbidden without reading the file. After a rebuild she publishes the
 reconciled directory, and every listening reader is told to reload. Closing the
 server ends the listeners and stops answering.
 
-The concept retains this value vocabulary and its constraints:
-
-`Path = Text` A non-empty native host path.
-
-`Port = SafeInteger` An integer from 0 through 65535 inclusive.
-
-`State = "open" | "closing" | "failed" | "closed"`
-
 ## Types
 
 ```types
+opaque State
+  One of `"open"`, `"closing"`, `"failed"`, or `"closed"`.
 ```
 
 ## State
 
 ```state
 a set of Servers with
-  a host Text
-  a port Port
+  a host String
+  a port Number
   a state State
-  an optional directory Path
+  an optional directory String
   a set of Readers
 
 a set of Readers
@@ -45,56 +39,57 @@ a set of Readers
 Rule: request-paths: Without a published directory, every request is unavailable. Otherwise the raw path is separated from its query and decoded once without WHATWG dot normalization. Malformed encoding is a bad request. A backslash, .. segment, named symbolic-link component, or resolved path outside the directory is forbidden. A directory names its index.html; an absent, unreadable, or non-regular final entry, including a symbolic fallback index, is not found.
 Rule: served-files: Serving reads files at request time and retains no copy. HTML receives a no-cache reload script before its closing body tag or at the end; other files receive the media type implied by their extension, or generic bytes.
 Rule: reload-readers on serveDirectory, close: The reload endpoint retains one Reader per open event stream. Every successful serveDirectory, including an unchanged directory, tells each current Reader once. Closure or listener failure ends all Readers; an unexpected listener failure also makes the Server failed.
+Rule: path-and-port: A served directory path is a nonempty native host path supplied as well-formed text; a port is a safe integer from 0 through 65535 inclusive.
 ```
 
 ## Actions
 
 ```actions
-open(host: Text, port: Port) : return (server: Server, host: Text, port: Port)
+open(host: String, port: Number) : returns (server: Server, host: String, port: Number)
   where host is not well-formed, non-empty text, or port is not an integer between 0 and 65535
   then
-    refuse INVALID_SERVER "A server needs a host and a port between 0 and 65535."
+    refuses INVALID_SERVER "A server needs a host and a port between 0 and 65535."
   where the host refuses the address
   then
-    refuse ADDRESS_UNAVAILABLE "This address could not be listened on."
+    refuses ADDRESS_UNAVAILABLE "This address could not be listened on."
   where true
   then
     add an open server with no directory and no readers
-    return server, host, port
+    returns server, host, port
 
-serveDirectory(server: Server, directory: Path) : return (server: Server, directory: Path, readers: Number)
+serveDirectory(server: Server, directory: String) : returns (server: Server, directory: String, readers: Number)
   where server is unknown or not open
   then
-    refuse SERVER_NOT_OPEN "There is no such open server."
+    refuses SERVER_NOT_OPEN "There is no such open server."
   where directory is not well-formed, non-empty text
   then
-    refuse INVALID_PUBLICATION "A publication needs a well-formed, non-empty directory path."
+    refuses INVALID_PUBLICATION "A publication needs a well-formed, non-empty directory path."
   where directory is missing, symbolic, not a directory, or cannot be resolved
   then
-    refuse PUBLICATION_UNAVAILABLE "This published directory could not be served."
+    refuses PUBLICATION_UNAVAILABLE "This published directory could not be served."
   where true
   then
     atomically replace the current canonical directory, tell every reader to look again, and return it with how many were told
-    return server, directory, readers
+    returns server, directory, readers
 
-close(server: Server) : return (server: Server)
+close(server: Server) : returns (server: Server)
   where server is unknown
   then
-    refuse SERVER_NOT_FOUND "There is no such server."
+    refuses SERVER_NOT_FOUND "There is no such server."
   where host closure fails
   then
     end every Reader, stop answering, and make the Server failed
-    refuse SERVER_CLOSE_FAILED "This server could not be closed."
+    refuses SERVER_CLOSE_FAILED "This server could not be closed."
   where true
   then
     end every reader, stop answering, and make the server closed
-    return server
+    returns server
 ```
 
 ## Queries
 
 ```queries
-_server (server: Server) : optional (host: Text, port: Port, state: State, directory: Path | null)
+_server (server: Server) : optional (host: String, port: Number, state: State, directory: String | null)
   Returns a row for every Server ever opened, including a closed Server. The
   directory is null until one is set.
 

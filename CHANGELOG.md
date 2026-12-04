@@ -5,6 +5,12 @@ refactoring appear when documented behavior changes.
 
 ## [Unreleased]
 
+### Changed
+
+- Run on the stable `@mit-sdg/sync-engine` 1.2.0 release instead of
+  1.0.0-beta.16. Build output, diagnostics, the command line, and the
+  programmatic API are unchanged.
+
 ## [0.5.1] — 2026-09-17
 
 ### Fixed
