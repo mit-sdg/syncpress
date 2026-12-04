@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
-import { assemble, conceptSet } from "@mit-sdg/sync-engine/assembly";
 import {
-  InvalidRank,
-  InvalidValues,
+  ContributeInvalidRank,
+  ContributeInvalidValues,
+  ContributeRankTaken,
   LayeringConcept,
-  NoSuchLayer,
-  RankTaken,
+  SetInvalidLayers,
+  WithdrawInvalidRank,
+  WithdrawNoSuchLayer,
   type LayerValues,
 } from "@concepts/layering/layering.ts";
-import { layering } from "@concepts/layering/registry.ts";
+import { layering as registration } from "@concepts/layering/registry.ts";
 
 function one<T>(rows: T[]): T {
   expect(rows).toHaveLength(1);
@@ -61,7 +62,7 @@ test("its principle: a deployment override refines tool defaults and remains exp
 
   layering.withdraw({ subject: "tool", rank: 20 });
   expect(layering._value({ subject: "tool", path: ["output"] })).toEqual([{ value: "preview" }]);
-  expect(() => layering.contribute({ subject: "tool", rank: 10, values: {} })).toThrow(RankTaken);
+  expect(() => layering.contribute({ subject: "tool", rank: 10, values: {} })).toThrow(ContributeRankTaken);
 });
 
 test("rank order, not arrival order, determines resolution and layer listings", () => {
@@ -244,19 +245,19 @@ test("provenance follows the resolved tree through merge, ancestor replacement, 
 test("ranks are finite, normalize negative zero, and are validated before state changes", () => {
   const layering = new LayeringConcept();
   for (const rank of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    expect(() => layering.contribute({ subject: "s", rank, values: {} })).toThrow(InvalidRank);
+    expect(() => layering.contribute({ subject: "s", rank, values: {} })).toThrow(ContributeInvalidRank);
     expect(() => layering.contribute({ subject: "s", rank, values: {} })).toThrow("A layer rank must be a finite number.");
-    expect(() => layering.withdraw({ subject: "s", rank })).toThrow(InvalidRank);
+    expect(() => layering.withdraw({ subject: "s", rank })).toThrow(WithdrawInvalidRank);
   }
   expect(layering._layers({ subject: "s" })).toEqual([]);
 
   const zero = layering.contribute({ subject: "s", rank: -0, values: { zero: true } });
   expect(zero.layer).toBe(layerID("s", 0));
   expect(layering._layers({ subject: "s" })[0]!.rank).toBe(0);
-  expect(() => layering.contribute({ subject: "s", rank: 0, values: {} })).toThrow(RankTaken);
+  expect(() => layering.contribute({ subject: "s", rank: 0, values: {} })).toThrow(ContributeRankTaken);
 
-  expect(() => layering.contribute({ subject: "s", rank: Number.NaN, values: [] })).toThrow(InvalidRank);
-  expect(() => layering.contribute({ subject: "s", rank: 0, values: [] })).toThrow(InvalidValues);
+  expect(() => layering.contribute({ subject: "s", rank: Number.NaN, values: [] })).toThrow(ContributeInvalidRank);
+  expect(() => layering.contribute({ subject: "s", rank: 0, values: [] })).toThrow(ContributeInvalidValues);
   expect(layering._resolved({ subject: "s" })).toEqual({ values: { zero: true } });
 });
 
@@ -286,18 +287,18 @@ test("only finite JSON-like mappings can be contributed and invalid inputs are a
   const invalidRoots: unknown[] = [null, true, 1, "record", [], new Date(), new Map(), new Set(), cyclic, accessor, symbolRecord, hidden, custom];
   const invalidNested: unknown[] = [undefined, 1n, Number.NaN, Number.POSITIVE_INFINITY, () => true, sparse, decorated];
   for (const values of invalidRoots) {
-    expect(() => new LayeringConcept().contribute({ subject: "s", rank: 0, values })).toThrow(InvalidValues);
+    expect(() => new LayeringConcept().contribute({ subject: "s", rank: 0, values })).toThrow(ContributeInvalidValues);
   }
   for (const value of invalidNested) {
     expect(() => new LayeringConcept().contribute({ subject: "s", rank: 0, values: { value } })).toThrow(
-      InvalidValues,
+      ContributeInvalidValues,
     );
   }
   expect(getterRead).toBe(false);
 
   const layering = new LayeringConcept();
   layering.contribute({ subject: "s", rank: 0, values: { kept: true } });
-  expect(() => layering.contribute({ subject: "s", rank: 1, values: { bad: undefined } })).toThrow(InvalidValues);
+  expect(() => layering.contribute({ subject: "s", rank: 1, values: { bad: undefined } })).toThrow(ContributeInvalidValues);
   expect(layering._resolved({ subject: "s" })).toEqual({ values: { kept: true } });
   expect(layering._layers({ subject: "s" })).toHaveLength(1);
 });
@@ -408,35 +409,69 @@ test("clear reports exact counts, withdrawal refuses absence, and identities are
   expect(layering._layers({ subject: "clear" })).toEqual([]);
   expect(layering._value({ subject: "clear", path: [] })).toEqual([{ value: {} }]);
   expect(layering._origin({ subject: "clear", path: ["first"] })).toEqual([]);
-  expect(() => layering.withdraw({ subject: "clear", rank: 0 })).toThrow(NoSuchLayer);
-  expect(() => layering.withdraw({ subject: "clear", rank: 0 })).toThrow("This record has no contribution at this rank.");
+  expect(() => layering.withdraw({ subject: "clear", rank: 0 })).toThrow(WithdrawNoSuchLayer);
+  expect(() => layering.withdraw({ subject: "clear", rank: 0 })).toThrow("This subject has no layer at this rank.");
   expect(layering.contribute({ subject: "clear", rank: 0, values: {} }).layer).toBe(first.layer);
   expect(new LayeringConcept().contribute({ subject: "clear", rank: 0, values: {} }).layer).toBe(first.layer);
 });
 
-test("registry exposes every declared refusal with its normative message", async () => {
-  const concepts = conceptSet({ Layering: layering });
-  const app = assemble({ conceptSet: concepts, instances: concepts.implementations(), composition: {} });
-  const Layering = app.concepts.Layering;
+test("setLayers replaces atomically, preserves layer identities and distinguishes an empty record", () => {
+  expect(LayeringConcept.length).toBe(0);
+  const layering = new LayeringConcept();
+  const subject = "page";
+  expect(layering._present({ subject })).toEqual([]);
+  const first = layering.contribute({ subject, rank: 0, values: { old: true } });
+  const overrides = { data: { title: "front matter", draft: false } };
+  const layers = [
+    { rank: Number.MAX_SAFE_INTEGER, values: overrides },
+    { rank: -0, values: { data: { title: "default", date: null } } },
+  ];
+  expect(layering.setLayers({ subject, layers })).toEqual({ subject, count: 2 });
+  expect(layering.setLayers({ subject, layers })).toEqual({ subject, count: 2 });
+  overrides.data.title = "mutated";
+  const resolved = { values: { data: { title: "front matter", date: null, draft: false } } };
+  expect(layering._resolved({ subject })).toEqual(resolved);
+  expect(layering._present({ subject })).toEqual([{ count: 2 }]);
+  expect(layering._layers({ subject })[0]?.layer).toBe(first.layer);
 
-  expect(await Layering.contribute({ subject: "s", rank: Number.NaN, values: {} })).toEqual({
-    error: "INVALID_RANK",
-    detail: "A layer rank must be a finite number.",
+  const valid = { rank: 2, values: {} };
+  const getter = Object.defineProperty({ values: {} }, "rank", { enumerable: true, get() { throw new Error("called"); } });
+  for (const invalid of [
+    null, new Array(1), Object.assign([valid], { extra: true }), new Proxy([valid], {}), [valid, getter],
+    [valid, { rank: Infinity, values: {} }], [valid, { rank: 3, values: [] }],
+    [valid, { rank: 0, values: {} }, { rank: -0, values: {} }],
+  ]) {
+    expect(() => layering.setLayers({ subject, layers: invalid })).toThrow(SetInvalidLayers);
+    expect(layering._resolved({ subject })).toEqual(resolved);
+  }
+
+  expect(layering.setLayers({ subject, layers: [] })).toEqual({ subject, count: 0 });
+  expect(layering._present({ subject })).toEqual([{ count: 0 }]);
+  expect(layering._resolved({ subject })).toEqual({ values: {} });
+  expect(() => layering.withdraw({ subject, rank: 0 })).toThrow(WithdrawNoSuchLayer);
+  expect(layering.contribute({ subject, rank: 0, values: {} })).toEqual(first);
+  expect(layering.withdraw({ subject, rank: 0 })).toEqual(first);
+  expect(layering._present({ subject })).toEqual([{ count: 0 }]);
+  expect(layering.clear({ subject })).toEqual({ subject, count: 0 });
+  expect(layering._present({ subject })).toEqual([]);
+});
+
+test("leaf origins traverse integer-like and Unicode keys in UTF-8 byte order", () => {
+  const layering = new LayeringConcept();
+  const subject = "page";
+  const { layer } = layering.contribute({ subject, rank: 0, values: { "2": true, "10": true, "𐀀": true, "": true } });
+  expect(layering._leafOrigins({ subject })).toEqual(
+    ["10", "2", "", "𐀀"].map((key) => ({ path: [key], rank: 0, layer })),
+  );
+});
+
+test("registry maps only the action-specific refusals", () => {
+  expect(registration.refusals).toEqual({
+    CONTRIBUTE_INVALID_RANK: ContributeInvalidRank,
+    CONTRIBUTE_INVALID_VALUES: ContributeInvalidValues,
+    CONTRIBUTE_RANK_TAKEN: ContributeRankTaken,
+    SET_INVALID_LAYERS: SetInvalidLayers,
+    WITHDRAW_INVALID_RANK: WithdrawInvalidRank,
+    WITHDRAW_NO_SUCH_LAYER: WithdrawNoSuchLayer,
   });
-  expect(await Layering.contribute({ subject: "s", rank: 0, values: [] })).toEqual({
-    error: "INVALID_VALUES",
-    detail: "A layer contribution must be a finite JSON-like record.",
-  });
-  expect(await Layering.contribute({ subject: "s", rank: 0, values: { valid: true } })).toEqual({
-    layer: layerID("s", 0),
-  });
-  expect(await Layering.contribute({ subject: "s", rank: 0, values: {} })).toEqual({
-    error: "RANK_TAKEN",
-    detail: "This record already has a contribution at this rank.",
-  });
-  expect(await Layering.withdraw({ subject: "s", rank: 1 })).toEqual({
-    error: "NO_SUCH_LAYER",
-    detail: "This record has no contribution at this rank.",
-  });
-  await app.whenIdle();
 });

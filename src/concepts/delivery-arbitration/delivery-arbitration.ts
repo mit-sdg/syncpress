@@ -1,58 +1,74 @@
-const INVALID_TASK = "A delivery task must be a well-formed text identity.";
-const DELIVERY_NOT_ACTIVE = "This task has no active aggregate delivery.";
+const NOT_ACTIVE = "There is no such active delivery.";
 
-export class InvalidTask extends Error {
+export class BeginDeliveryActive extends Error {
   constructor() {
-    super(INVALID_TASK);
-    this.name = "InvalidTask";
+    super("A delivery is already active.");
+    this.name = "BeginDeliveryActive";
   }
 }
 
-export class DeliveryNotActive extends Error {
+export class InterruptDeliveryNotActive extends Error {
   constructor() {
-    super(DELIVERY_NOT_ACTIVE);
-    this.name = "DeliveryNotActive";
+    super(NOT_ACTIVE);
+    this.name = "InterruptDeliveryNotActive";
   }
 }
 
-type Delivery = { active: boolean; interrupted: boolean };
-
-function taskText(value: unknown): string {
-  if (typeof value !== "string" || !value.isWellFormed()) throw new InvalidTask();
-  return value;
+export class CheckDeliveryNotActive extends Error {
+  constructor() {
+    super(NOT_ACTIVE);
+    this.name = "CheckDeliveryNotActive";
+  }
 }
 
-/** Keep aggregate answer arbitration local to one task identity. */
+export class SettleDeliveryNotActive extends Error {
+  constructor() {
+    super(NOT_ACTIVE);
+    this.name = "SettleDeliveryNotActive";
+  }
+}
+
+type ActiveDelivery = { delivery: string; interrupted: boolean; purpose: string };
+
+/** Track the active aggregate delivery without interpreting its purpose. */
 export class DeliveryArbitrationConcept {
-  readonly #deliveries = new Map<string, Delivery>();
+  #active: ActiveDelivery | undefined;
+  #next = 0n;
 
-  beginDelivery({ task }: { task: unknown }) {
-    const identity = taskText(task);
-    const delivery = this.#deliveries.get(identity);
-    if (delivery?.active) return { task: identity, changed: false };
-    this.#deliveries.set(identity, { active: true, interrupted: delivery?.interrupted ?? false });
-    return { task: identity, changed: true };
+  begin({ purpose }: { purpose: string }) {
+    if (this.#active !== undefined) throw new BeginDeliveryActive();
+    const delivery = `delivery:${++this.#next}`;
+    this.#active = { delivery, interrupted: false, purpose };
+    return { delivery };
   }
 
-  recordInterruption({ task }: { task: unknown }) {
-    const identity = taskText(task);
-    const delivery = this.#deliveries.get(identity);
-    if (delivery?.interrupted) return { task: identity, changed: false };
-    this.#deliveries.set(identity, { active: delivery?.active ?? false, interrupted: true });
-    return { task: identity, changed: true };
+  interrupt({ delivery }: { delivery: string }) {
+    const active = this.#active;
+    if (active === undefined || active.delivery !== delivery) throw new InterruptDeliveryNotActive();
+    const changed = !active.interrupted;
+    active.interrupted = true;
+    return { delivery, changed };
   }
 
-  settle({ task }: { task: unknown }) {
-    const identity = taskText(task);
-    const delivery = this.#deliveries.get(identity);
-    if (delivery?.active !== true) throw new DeliveryNotActive();
-    this.#deliveries.delete(identity);
-    return { task: identity, interrupted: delivery.interrupted };
+  check({ delivery }: { delivery: string }) {
+    const active = this.#active;
+    if (active === undefined || active.delivery !== delivery) throw new CheckDeliveryNotActive();
+    return { delivery, interrupted: active.interrupted };
   }
 
-  _delivery({ task }: { task: unknown }): Delivery[] {
-    if (typeof task !== "string" || !task.isWellFormed()) return [];
-    const delivery = this.#deliveries.get(task);
-    return delivery === undefined ? [] : [{ ...delivery }];
+  settle({ delivery }: { delivery: string }) {
+    const active = this.#active;
+    if (active === undefined || active.delivery !== delivery) throw new SettleDeliveryNotActive();
+    this.#active = undefined;
+    return { delivery, interrupted: active.interrupted };
+  }
+
+  _delivery({ delivery }: { delivery: string }): { interrupted: boolean }[] {
+    const active = this.#active;
+    return active !== undefined && active.delivery === delivery ? [{ interrupted: active.interrupted }] : [];
+  }
+
+  _active(): ActiveDelivery[] {
+    return this.#active === undefined ? [] : [{ ...this.#active }];
   }
 }

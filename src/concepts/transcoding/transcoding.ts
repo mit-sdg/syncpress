@@ -1,71 +1,47 @@
 import { createHash } from "node:crypto";
 import { availableParallelism } from "node:os";
 import { arch, platform } from "node:process";
+import { isProxy, isUint8Array } from "node:util/types";
 import sharp from "sharp";
+import { AnimatedPng } from "./apng.ts";
 import { RenditionCache } from "./cache.ts";
 import { deriveInParallel } from "./parallel.ts";
 
-const INVALID_SUBJECT = "An image subject must be well-formed text.";
 const UNREADABLE_IMAGE = "These bytes are not a fully readable image.";
 const UNSUPPORTED_SOURCE_FORMAT = "The source image format is not supported.";
-const ORIGINAL_NOT_FOUND = "There is no such image.";
-const INVALID_WIDTHS = "Widths must be positive safe integers.";
-const UNSUPPORTED_FORMAT = "A rendition format is unsupported or unavailable.";
+const INVALID_WIDTHS = "Widths must be an ordinary dense list of positive safe integers.";
+const UNSUPPORTED_FORMAT = "Formats must be an ordinary dense list of supported and available format names.";
 const RENDITION_FAILED = "A requested image rendition could not be produced.";
 
-export class InvalidSubject extends Error {
-  constructor() {
-    super(INVALID_SUBJECT);
-    this.name = "InvalidSubject";
-  }
+export class IngestInvalidContent extends Error {
+  constructor() { super("Image content must be bytes."); }
+}
+export class GenerateOriginalNotFound extends Error {
+  constructor() { super("There is no such ingested image."); }
+}
+export class GeneratePolicyNotConfigured extends Error {
+  constructor() { super("An image rendition policy must be configured first."); }
 }
 
-export class UnreadableImage extends Error {
-  constructor() {
-    super(UNREADABLE_IMAGE);
-    this.name = "UnreadableImage";
-  }
-}
-
-export class UnsupportedSourceFormat extends Error {
-  constructor() {
-    super(UNSUPPORTED_SOURCE_FORMAT);
-    this.name = "UnsupportedSourceFormat";
-  }
-}
-
-export class OriginalNotFound extends Error {
-  constructor() {
-    super(ORIGINAL_NOT_FOUND);
-    this.name = "OriginalNotFound";
-  }
-}
-
-export class InvalidWidths extends Error {
-  constructor() {
-    super(INVALID_WIDTHS);
-    this.name = "InvalidWidths";
-  }
-}
-
-export class UnsupportedFormat extends Error {
-  constructor() {
-    super(UNSUPPORTED_FORMAT);
-    this.name = "UnsupportedFormat";
-  }
-}
-
-export class RenditionFailed extends Error {
-  constructor() {
-    super(RENDITION_FAILED);
-    this.name = "RenditionFailed";
-  }
-}
+class RenditionFailed extends Error {}
 
 export type ImageFormat = "avif" | "gif" | "jpeg" | "png" | "webp";
+type PolicyFormat = ImageFormat | "original";
+type Policy = { widths: number[]; formats: PolicyFormat[] };
+type ConfigureOutcome = { status: "configured" | "invalid"; changed?: boolean; code?: string; detail?: string };
+type Admission = Pick<Original, "original" | "digest" | "format" | "width" | "height" | "animated">;
+type IngestOutcome = {
+  status: "ingested" | "invalid"; original?: string; digest?: string; format?: ImageFormat; width?: number; height?: number; animated?: boolean;
+  changed?: boolean; code?: string; detail?: string;
+};
+type GenerateOutcome = {
+  status: "generated" | "failed"; original: string; count?: number; derived?: number; changed?: boolean; code?: string; detail?: string;
+};
 
 type Metadata = Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
-type FormatFacts = { extension: string; mediaType: string };
+type Extension = "avif" | "gif" | "jpg" | "png" | "webp";
+type MediaType = `image/${ImageFormat}`;
+type FormatFacts = { extension: Extension; mediaType: MediaType };
 type Original = {
   original: string;
   subject: string;
@@ -78,6 +54,8 @@ type Original = {
   frames: number;
   loop: number;
   delay: number[];
+  apng?: AnimatedPng;
+  orientation?: number;
 };
 type Rendition = {
   rendition: string;
@@ -89,16 +67,16 @@ type Rendition = {
   order: number;
   content: Uint8Array;
   digest: string;
-  extension: string;
+  extension: Extension;
   name: string;
-  mediaType: string;
+  mediaType: MediaType;
   fallback: boolean;
 };
 type Plan = Pick<Rendition, "width" | "format" | "order"> & { exactOriginal: boolean };
 
 // Bump the recipe when resize, encoding, or verification rules change. Codec
 // versions and platform are part of the key so upgrades cannot reuse old bytes.
-const RENDITION_RECIPE = 1;
+const RENDITION_RECIPE = 2;
 const CODECS = [platform, arch, Object.entries(sharp.versions).sort(([left], [right]) => left.localeCompare(right))];
 const MAX_RENDITION_WORKERS = 4;
 const PARALLEL_SOURCE_PIXELS = 16_000_000;
@@ -130,11 +108,11 @@ function isText(value: unknown): value is string {
 }
 
 function copyBytes(content: unknown): Uint8Array {
-  if (!(content instanceof Uint8Array)) throw new UnreadableImage();
+  if (!isUint8Array(content)) throw new IngestInvalidContent();
   try {
-    return Uint8Array.from(content);
+    return new Uint8Array(content);
   } catch {
-    throw new UnreadableImage();
+    throw new IngestInvalidContent();
   }
 }
 
@@ -148,12 +126,12 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 
 function isDensePlainArray(value: unknown): value is unknown[] {
   try {
-    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return false;
+    if (!Array.isArray(value) || isProxy(value) || Object.getPrototypeOf(value) !== Array.prototype) return false;
     const keys = Reflect.ownKeys(value);
     if (keys.length !== value.length + 1 || !keys.includes("length")) return false;
     for (let index = 0; index < value.length; index += 1) {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-      if (descriptor === undefined || !("value" in descriptor)) return false;
+      if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) return false;
     }
     return true;
   } catch {
@@ -161,11 +139,11 @@ function isDensePlainArray(value: unknown): value is unknown[] {
   }
 }
 
-function normalizedWidths(widths: unknown): number[] {
-  if (!isDensePlainArray(widths)) throw new InvalidWidths();
+function normalizedWidths(widths: unknown): number[] | undefined {
+  if (!isDensePlainArray(widths)) return undefined;
   const unique = new Set<number>();
   for (const width of widths) {
-    if (typeof width !== "number" || !Number.isSafeInteger(width) || width <= 0) throw new InvalidWidths();
+    if (typeof width !== "number" || !Number.isSafeInteger(width) || width <= 0) return undefined;
     unique.add(width);
   }
   return [...unique].sort((left, right) => left - right);
@@ -177,17 +155,14 @@ function encoderAvailable(format: ImageFormat): boolean {
   return format !== "avif" || sharpFormat.output.alias?.includes("avif") === true;
 }
 
-function normalizedFormats(formats: unknown): ImageFormat[] {
-  if (!isDensePlainArray(formats)) throw new UnsupportedFormat();
-  const unique = new Set<ImageFormat>();
+function normalizedFormats(formats: unknown): PolicyFormat[] | undefined {
+  if (!isDensePlainArray(formats)) return undefined;
+  const unique = new Set<PolicyFormat>();
   for (const requested of formats) {
-    if (typeof requested !== "string") throw new UnsupportedFormat();
-    const format = formatAliases[requested];
-    if (format === undefined) throw new UnsupportedFormat();
-    if (format !== "original") {
-      if (!encoderAvailable(format)) throw new UnsupportedFormat();
-      unique.add(format);
-    }
+    if (typeof requested !== "string" || !Object.hasOwn(formatAliases, requested)) return undefined;
+    const format = formatAliases[requested]!;
+    if (format !== "original" && !encoderAvailable(format)) return undefined;
+    unique.add(format);
   }
   return [...unique];
 }
@@ -217,16 +192,29 @@ function renditionIdentity(original: string, width: number, format: ImageFormat,
   return `rendition:${JSON.stringify([original, width, format, contentDigest])}`;
 }
 
-function preservesAnimation(format: ImageFormat): boolean {
-  return format === "gif" || format === "webp";
+function preservesAnimation(original: Original, format: ImageFormat): boolean {
+  if (!original.animated) return true;
+  if ((format !== "gif" && format !== "webp") || original.loop > 0xffff) return false;
+  const unit = format === "gif" ? 10 : 1;
+  const maximum = format === "gif" ? 0xffff * unit : 0xff_ffff;
+  return original.delay.length === original.frames &&
+    original.delay.every((delay) => delay >= 0 && delay <= maximum && Number.isInteger(delay / unit));
 }
 
 function expectedHeight(original: Original, width: number): number {
   return Math.max(1, Math.round((original.height * width) / original.width));
 }
 
-function sameNumbers(left: number[], right: readonly number[] | undefined): boolean {
+function sameItems<T>(left: readonly T[], right: readonly T[] | undefined): boolean {
   return right !== undefined && left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+async function fullyDecode(content: Uint8Array, metadata: Metadata): Promise<AnimatedPng | undefined> {
+  // Sharp decodes only the default PNG image, which may not be an animation frame.
+  await sharp(content, { animated: true, failOn: "warning" }).raw().toBuffer();
+  const apng = metadata.format === "png" ? AnimatedPng.parse(content) : undefined;
+  await apng?.validate();
+  return apng;
 }
 
 /** Derive factual, content-addressed image renditions without choosing publication locations. */
@@ -236,37 +224,50 @@ export class TranscodingConcept {
   readonly #renditionsByOriginal = new Map<string, Rendition[]>();
   readonly #renditionsByID = new Map<string, Rendition>();
   readonly #cache: RenditionCache;
+  #policy: Policy | undefined;
 
   constructor({ cacheDirectory }: { cacheDirectory?: string | null } = {}) {
     this.#cache = new RenditionCache(cacheDirectory);
   }
 
-  async ingest({ subject, content }: { subject: string; content: Uint8Array }) {
-    if (!isText(subject)) throw new InvalidSubject();
+  configurePolicy({ widths, formats }: { widths: unknown; formats: unknown }): ConfigureOutcome {
+    const normalizedWidthList = normalizedWidths(widths);
+    if (normalizedWidthList === undefined) return { status: "invalid", code: "INVALID_WIDTHS", detail: INVALID_WIDTHS };
+    const normalizedFormatList = normalizedFormats(formats);
+    if (normalizedFormatList === undefined) return { status: "invalid", code: "UNSUPPORTED_FORMAT", detail: UNSUPPORTED_FORMAT };
+
+    if (sameItems(normalizedWidthList, this.#policy?.widths) && sameItems(normalizedFormatList, this.#policy?.formats)) {
+      return { status: "configured", changed: false };
+    }
+    this.#policy = { widths: normalizedWidthList, formats: normalizedFormatList };
+    return { status: "configured", changed: true };
+  }
+
+  async ingest({ subject, content }: { subject: string; content: Uint8Array }): Promise<IngestOutcome> {
     const nextContent = copyBytes(content);
     const nextDigest = digest(nextContent);
-    const current = this.#originalsBySubject.get(subject);
-    if (current?.digest === nextDigest && sameBytes(current.content, nextContent)) return this.#admission(current, false);
+    const prior = this.#originalsBySubject.get(subject);
+    if (prior?.digest === nextDigest && sameBytes(prior.content, nextContent)) return this.#admission(prior, false);
 
     let metadata: Metadata;
     try {
       metadata = await sharp(nextContent, { animated: true, failOn: "warning" }).metadata();
     } catch {
-      throw new UnreadableImage();
+      return { status: "invalid", code: "UNREADABLE_IMAGE", detail: UNREADABLE_IMAGE };
     }
     const dimensions = displayedDimensions(metadata);
-    if (dimensions === undefined) throw new UnreadableImage();
+    if (dimensions === undefined) return { status: "invalid", code: "UNREADABLE_IMAGE", detail: UNREADABLE_IMAGE };
 
+    let apng: AnimatedPng | undefined;
     try {
-      // Decode every pixel without computing unused channel/entropy statistics.
-      await sharp(nextContent, { animated: true, failOn: "warning" }).raw().toBuffer();
+      apng = await fullyDecode(nextContent, metadata);
     } catch {
-      throw new UnreadableImage();
+      return { status: "invalid", code: "UNREADABLE_IMAGE", detail: UNREADABLE_IMAGE };
     }
     const format = canonicalFormat(metadata);
-    if (format === undefined) throw new UnsupportedSourceFormat();
+    if (format === undefined) return { status: "invalid", code: "UNSUPPORTED_SOURCE_FORMAT", detail: UNSUPPORTED_SOURCE_FORMAT };
 
-    const frames = metadata.pages ?? 1;
+    const frames = apng?.frameCount ?? metadata.pages ?? 1;
     const original = originalIdentity(subject, nextDigest);
     const record: Original = {
       original,
@@ -278,9 +279,14 @@ export class TranscodingConcept {
       height: dimensions.height,
       animated: frames > 1,
       frames,
-      loop: metadata.loop ?? 0,
-      delay: [...(metadata.delay ?? [])],
+      loop: apng?.loops ?? metadata.loop ?? 0,
+      delay: apng?.delays ?? [...(metadata.delay ?? [])],
+      apng,
+      orientation: metadata.orientation,
     };
+    // Decode outside the commit; compare against the live record when it completes.
+    const current = this.#originalsBySubject.get(subject);
+    if (current?.digest === nextDigest && sameBytes(current.content, nextContent)) return this.#admission(current, false);
     if (current !== undefined) {
       this.#originalsByID.delete(current.original);
       this.#discardRenditions(current.original);
@@ -290,27 +296,40 @@ export class TranscodingConcept {
     return this.#admission(record, true);
   }
 
-  async generateRenditions({ original, widths, formats }: { original: string; widths: number[]; formats: string[] }) {
-    const source = this.#originalsByID.get(original);
-    if (source === undefined) throw new OriginalNotFound();
-    const normalizedWidthList = normalizedWidths(widths);
-    const normalizedFormatList = normalizedFormats(formats);
-    const needsSourceEncoder = normalizedWidthList.some((width) => width < source.width) && (!source.animated || preservesAnimation(source.format));
-    if (needsSourceEncoder && !encoderAvailable(source.format)) throw new UnsupportedFormat();
-    const plan = this.#plan(source, normalizedWidthList, normalizedFormatList);
-    const current = this.#renditionsByOriginal.get(original) ?? [];
-    if (this.#matches(current, plan)) return this.#renderResult(original, current, false);
+  async generateRenditions({ original }: { original: string }): Promise<GenerateOutcome> {
+    for (;;) {
+      const policy = this.#policy;
+      if (policy === undefined) throw new GeneratePolicyNotConfigured();
+      const source = this.#originalsByID.get(original);
+      if (source === undefined) throw new GenerateOriginalNotFound();
 
-    const renditions = await this.#derivePlan(source, plan);
+      const plan = this.#plan(source, policy.widths, policy.formats);
+      const current = this.#renditionsByOriginal.get(original) ?? [];
+      if (this.#matches(current, plan)) return this.#renderResult(original, current, false);
 
-    this.#discardRenditions(original);
-    this.#renditionsByOriginal.set(original, renditions);
-    for (const rendition of renditions) this.#renditionsByID.set(rendition.rendition, rendition);
-    return this.#renderResult(original, renditions, true);
+      let renditions: Rendition[];
+      try {
+        renditions = await this.#derivePlan(source, plan);
+      } catch (error) {
+        if (this.#originalsByID.get(original) !== source || this.#policy !== policy) continue;
+        const detail = error instanceof Error && error.message ? `${RENDITION_FAILED} ${error.message}` : RENDITION_FAILED;
+        return { status: "failed", original, code: "RENDITION_FAILED", detail };
+      }
+
+      // Never attach stale work after a concurrent replacement, withdrawal or
+      // policy change. Another generation may already have committed this plan.
+      if (this.#originalsByID.get(original) !== source || this.#policy !== policy) continue;
+      const latest = this.#renditionsByOriginal.get(original) ?? [];
+      if (this.#matches(latest, plan)) return this.#renderResult(original, latest, false);
+
+      this.#discardRenditions(original);
+      this.#renditionsByOriginal.set(original, renditions);
+      for (const rendition of renditions) this.#renditionsByID.set(rendition.rendition, rendition);
+      return this.#renderResult(original, renditions, true);
+    }
   }
 
   removeSource({ subject }: { subject: string }) {
-    if (!isText(subject)) throw new InvalidSubject();
     const record = this.#originalsBySubject.get(subject);
     if (record === undefined) return { subject, count: 0 };
     this.#originalsBySubject.delete(subject);
@@ -319,8 +338,12 @@ export class TranscodingConcept {
     return { subject, count: 1 };
   }
 
-  _original({ subject }: { subject: string }): { original: string; digest: string; format: ImageFormat; width: number; height: number; animated: boolean }[] {
-    if (!isText(subject)) return [];
+  _policy(): Policy[] {
+    const policy = this.#policy;
+    return policy === undefined ? [] : [{ widths: [...policy.widths], formats: [...policy.formats] }];
+  }
+
+  _original({ subject }: { subject: string }): Admission[] {
     const record = this.#originalsBySubject.get(subject);
     return record === undefined
       ? []
@@ -342,8 +365,9 @@ export class TranscodingConcept {
     return record === undefined ? [] : [{ original: record.original, ...this.#renditionFacts(record) }];
   }
 
-  #admission(record: Original, changed: boolean) {
+  #admission(record: Original, changed: boolean): IngestOutcome {
     return {
+      status: "ingested",
       original: record.original,
       digest: record.digest,
       format: record.format,
@@ -354,17 +378,16 @@ export class TranscodingConcept {
     };
   }
 
-  #plan(original: Original, widths: number[], formats: ImageFormat[]): Plan[] {
+  #plan(original: Original, widths: number[], formats: PolicyFormat[]): Plan[] {
     const planned: Plan[] = [];
     const usableWidths = widths.filter((width) => width <= original.width);
-    const orderedFormats = formats.filter((format) => format !== original.format);
-
-    for (const format of orderedFormats) {
-      if (original.animated && !preservesAnimation(format)) continue;
+    for (const format of formats) {
+      if (format === "original" || format === original.format) continue;
+      if (!preservesAnimation(original, format)) continue;
       for (const width of usableWidths) planned.push({ width, format, order: planned.length, exactOriginal: false });
     }
 
-    if (!original.animated || preservesAnimation(original.format)) {
+    if (preservesAnimation(original, original.format)) {
       for (const width of usableWidths) {
         if (width < original.width) planned.push({ width, format: original.format, order: planned.length, exactOriginal: false });
       }
@@ -388,10 +411,13 @@ export class TranscodingConcept {
     const concurrency = Math.max(1, Math.min(
       MAX_RENDITION_WORKERS, availableParallelism(), Math.floor(PARALLEL_SOURCE_PIXELS / sourcePixels), plan.length,
     ));
-    return deriveInParallel(plan, concurrency, (item) => this.#derive(original, item));
+    let pixels: Promise<Buffer> | undefined;
+    const apng = original.apng;
+    const decodedFrames = apng ? () => (pixels ??= apng.pixels(original.orientation)) : undefined;
+    return deriveInParallel(plan, concurrency, (item) => this.#derive(original, item, decodedFrames));
   }
 
-  async #derive(original: Original, item: Plan): Promise<Rendition> {
+  async #derive(original: Original, item: Plan, decodedFrames?: () => Promise<Buffer>): Promise<Rendition> {
     if (item.exactOriginal) return this.#record(original, item, original.content, original.height, original.animated);
 
     const key = createHash("sha256").update(JSON.stringify([
@@ -407,77 +433,99 @@ export class TranscodingConcept {
       }
     }
 
-    try {
-      let pipeline = sharp(original.content, { animated: true, failOn: "warning" })
-        .autoOrient()
-        .resize({
-          width: item.width,
-          fit: "inside",
-          kernel: sharp.kernel.lanczos3,
-          withoutEnlargement: true,
-          fastShrinkOnLoad: false,
-        });
-
-      switch (item.format) {
-        case "avif":
-          pipeline = pipeline.avif({ quality: 50, lossless: false, effort: 4, chromaSubsampling: "4:4:4", bitdepth: 8, tune: "auto" });
-          break;
-        case "gif":
-          pipeline = pipeline.gif({
-            reuse: true,
-            progressive: false,
-            colours: 256,
-            effort: 7,
-            dither: 1,
-            interFrameMaxError: 0,
-            interPaletteMaxError: 3,
-            keepDuplicateFrames: true,
-            ...(original.animated ? { loop: original.loop, delay: original.delay } : {}),
-          });
-          break;
-        case "jpeg":
-          pipeline = pipeline.jpeg({ quality: 80, progressive: false, chromaSubsampling: "4:2:0", optimiseCoding: true });
-          break;
-        case "png":
-          pipeline = pipeline.png({ progressive: false, compressionLevel: 9, adaptiveFiltering: false, palette: false });
-          break;
-        case "webp":
-          pipeline = pipeline.webp({
-            quality: 80,
-            alphaQuality: 100,
-            lossless: false,
-            nearLossless: false,
-            smartSubsample: false,
-            effort: 4,
-            ...(original.animated ? { loop: original.loop, delay: original.delay } : {}),
-          });
-          break;
+    const resizeOptions = {
+      width: item.width,
+      fit: "inside" as const,
+      kernel: sharp.kernel.lanczos3,
+      withoutEnlargement: true,
+      fastShrinkOnLoad: false,
+    };
+    let pipeline: ReturnType<typeof sharp>;
+    if (decodedFrames === undefined) {
+      pipeline = sharp(original.content, { animated: true, failOn: "warning" }).autoOrient().resize(resizeOptions);
+    } else {
+      // Resample each APNG frame independently so the resizer cannot cross
+      // frame boundaries (notably when a frame is only one pixel high).
+      const pixels = await decodedFrames();
+      const stride = original.width * original.height * 4;
+      const height = expectedHeight(original, item.width);
+      const resized = Buffer.alloc(item.width * height * original.frames * 4);
+      for (let frame = 0; frame < original.frames; frame++) {
+        const { data, info } = await sharp(pixels.subarray(frame * stride, (frame + 1) * stride), {
+          raw: { width: original.width, height: original.height, channels: 4 },
+        }).resize(resizeOptions).raw().toBuffer({ resolveWithObject: true });
+        if (info.width !== item.width || info.height !== height || info.channels !== 4) {
+          throw new RenditionFailed("Resized APNG frame dimensions do not match the plan.");
+        }
+        data.copy(resized, frame * item.width * height * 4);
       }
-
-      const output = await pipeline.toBuffer({ resolveWithObject: true });
-      const content = Uint8Array.from(output.data);
-      const rendition = await this.#verify(original, item, content);
-      await this.#cache.write(key, content);
-      return rendition;
-    } catch (error) {
-      if (error instanceof RenditionFailed) throw error;
-      throw new RenditionFailed();
+      pipeline = sharp(resized, { raw: {
+        width: item.width, height: height * original.frames, channels: 4, pageHeight: height,
+      } });
     }
+
+    switch (item.format) {
+      case "avif":
+        pipeline = pipeline.avif({ quality: 50, lossless: false, effort: 4, chromaSubsampling: "4:4:4", bitdepth: 8, tune: "auto" });
+        break;
+      case "gif":
+        pipeline = pipeline.gif({
+          reuse: true,
+          progressive: false,
+          colours: 256,
+          effort: 7,
+          dither: 1,
+          interFrameMaxError: 0,
+          interPaletteMaxError: 3,
+          keepDuplicateFrames: true,
+          ...(original.animated ? { loop: original.loop, delay: original.delay } : {}),
+        });
+        break;
+      case "jpeg":
+        pipeline = pipeline.jpeg({ quality: 80, progressive: false, chromaSubsampling: "4:2:0", optimiseCoding: true });
+        break;
+      case "png":
+        pipeline = pipeline.png({ progressive: false, compressionLevel: 9, adaptiveFiltering: false, palette: false });
+        break;
+      case "webp":
+        pipeline = pipeline.webp({
+          quality: 80,
+          alphaQuality: 100,
+          lossless: false,
+          nearLossless: false,
+          smartSubsample: false,
+          effort: 4,
+          ...(original.animated ? { loop: original.loop, delay: original.delay } : {}),
+        });
+        break;
+    }
+
+    const output = await pipeline.toBuffer({ resolveWithObject: true });
+    const content = Uint8Array.from(output.data);
+    const rendition = await this.#verify(original, item, content);
+    void Promise.resolve().then(() => this.#cache.write(key, content)).catch(() => undefined);
+    return rendition;
   }
 
   async #verify(original: Original, item: Plan, content: Uint8Array): Promise<Rendition> {
     const metadata = await sharp(content, { animated: true, failOn: "warning" }).metadata();
     const dimensions = displayedDimensions(metadata);
-    if (canonicalFormat(metadata) !== item.format || dimensions?.width !== item.width || dimensions.height !== expectedHeight(original, item.width)) {
-      throw new RenditionFailed();
+    if (metadata.orientation !== undefined && metadata.orientation !== 1) {
+      throw new RenditionFailed("Decoded rendition has an unexpected EXIF orientation.");
     }
-    await sharp(content, { animated: true, failOn: "warning" }).raw().toBuffer();
-
-    const frames = metadata.pages ?? 1;
+    if (canonicalFormat(metadata) !== item.format || dimensions?.width !== item.width || dimensions.height !== expectedHeight(original, item.width)) {
+      throw new RenditionFailed(`Decoded format or size does not match the rendition plan (${canonicalFormat(metadata)}, ${dimensions?.width}x${dimensions?.height}; expected ${item.format}, ${item.width}x${expectedHeight(original, item.width)}).`);
+    }
+    const apng = await fullyDecode(content, metadata);
+    const frames = apng?.frameCount ?? metadata.pages ?? 1;
     if (original.animated) {
-      if (frames !== original.frames || (metadata.loop ?? 0) !== original.loop || !sameNumbers(original.delay, metadata.delay)) throw new RenditionFailed();
+      const loop = apng?.loops ?? metadata.loop ?? 0;
+      const delay = apng?.delays ?? metadata.delay;
+      if (frames !== original.frames || loop !== original.loop || !sameItems(original.delay, delay)) {
+        throw new RenditionFailed(`Decoded frame count, delays or loop do not match the original (${frames} frames, loop ${loop}, delays ${delay ?? []}).`);
+      }
     } else if (frames !== 1) {
-      throw new RenditionFailed();
+      throw new RenditionFailed("Decoded rendition unexpectedly has multiple frames.");
     }
     return this.#record(original, item, content, dimensions.height, original.animated);
   }
@@ -518,8 +566,9 @@ export class TranscodingConcept {
     };
   }
 
-  #renderResult(original: string, renditions: readonly Rendition[], changed: boolean) {
+  #renderResult(original: string, renditions: readonly Rendition[], changed: boolean): GenerateOutcome {
     return {
+      status: "generated",
       original,
       count: renditions.length,
       derived: renditions.filter(({ fallback }) => !fallback).length,

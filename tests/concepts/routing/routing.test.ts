@@ -1,80 +1,63 @@
 import { expect, test } from "bun:test";
-import { assemble, conceptSet } from "@mit-sdg/sync-engine/assembly";
-import { AddressTaken, InvalidAddress, InvalidOwner, NotClaimed, RoutingConcept } from "@concepts/routing/routing.ts";
+import { ReleaseNotClaimed, RoutingConcept } from "@concepts/routing/routing.ts";
 import { routing as registration } from "@concepts/routing/registry.ts";
 
-test("its principle: claims are exclusive, movable, releasable, and stable", () => {
+test("claims are exclusive, movable, releasable, and stable", () => {
+  expect(RoutingConcept.length).toBe(0);
   const routing = new RoutingConcept();
   const first = routing.claim({ owner: "page", address: "/notes/design/" });
-  expect(routing.claim({ owner: "page", address: "/notes/design/" })).toEqual({
-    ...first,
-    changed: false,
+  if (first.status !== "claimed" || first.claim === undefined) throw new Error(first.detail);
+  expect(first).toEqual({ status: "claimed", address: "/notes/design/", claim: expect.any(String), changed: true });
+  expect(routing.claim({ owner: "page", address: first.address })).toEqual({ ...first, changed: false });
+  routing.claim({ owner: "other", address: "/other/" });
+  expect(routing.claim({ owner: "other", address: first.address })).toEqual({
+    status: "taken", address: first.address, holder: "page", code: "ADDRESS_TAKEN",
+    detail: "Another owner has already claimed this address.",
   });
-  expect(() => routing.claim({ owner: "other", address: "/notes/design/" })).toThrow(AddressTaken);
+  expect(routing._address({ owner: "other" })).toEqual([{ address: "/other/" }]);
+  expect(routing._owner({ address: first.address })).toEqual([{ owner: "page" }]);
 
   expect(routing.claim({ owner: "page", address: "/notes/revised/" })).toEqual({
-    claim: first.claim,
-    address: "/notes/revised/",
-    changed: true,
+    status: "claimed", claim: first.claim, address: "/notes/revised/", changed: true,
   });
-  expect(routing._owner({ address: "/notes/design/" })).toEqual([]);
+  expect(routing._owner({ address: first.address })).toEqual([]);
   expect(routing.release({ owner: "page" })).toEqual({ claim: first.claim, address: "/notes/revised/" });
-  expect(routing.claim({ owner: "other", address: "/notes/revised/" }).changed).toBe(true);
-  expect(routing.claim({ owner: "page", address: "/notes/final/" }).claim).toBe(first.claim);
+  expect(() => routing.release({ owner: "page" })).toThrow(ReleaseNotClaimed);
+  expect(routing._address({ owner: "page" })).toEqual([]);
+  expect(routing.claim({ owner: "other", address: "/notes/revised/" })).toMatchObject({ status: "claimed", changed: true });
+  expect(routing.claim({ owner: "page", address: "/notes/final/" })).toMatchObject({ status: "claimed", claim: first.claim });
+  expect(registration.refusals).toEqual({ RELEASE_NOT_CLAIMED: ReleaseNotClaimed });
 });
 
 test("claims accept only canonical unambiguous addresses", () => {
   const routing = new RoutingConcept();
-  for (const [index, address] of ["/", "/about/", "/404.html", "/caf%C3%A9/", "/a%20b/%23/"] .entries()) {
-    expect(routing.claim({ owner: `valid-${index}`, address })).toMatchObject({ address, changed: true });
+  for (const [index, address] of ["/", "/about/", "/404.html", "/%01/", "/caf%C3%A9/", "/a%20b/%23/", "/!$&'()*+,;=:@-._~/"].entries()) {
+    expect(routing.claim({ owner: `valid-${index}`, address })).toMatchObject({ status: "claimed", address, changed: true });
   }
 
   routing.claim({ owner: "kept", address: "/kept/" });
-  for (const address of ["", "about/", "//host/path", "/about//", "/./", "/a%2Fb/", "/raw café/", "/index.html"]) {
-    expect(() => routing.claim({ owner: "kept", address })).toThrow(InvalidAddress);
+  for (const address of [
+    "", "about/", "//host/path", "/about//", "/./", "/../", "/a%2Fb/", "/a%5Cb/", "/raw café/",
+    "/caf%c3%a9/", "/cafe%CC%81/", "/%61/", "/index.html", "/notes/index.html", "/about?x", "/about#x",
+  ]) {
+    expect(routing.claim({ owner: "kept", address })).toEqual({
+      status: "invalid", address, code: "INVALID_ADDRESS", detail: "An address must be a canonical site-absolute path.",
+    });
     expect(routing._address({ owner: "kept" })).toEqual([{ address: "/kept/" }]);
+    expect(routing._owner({ address })).toEqual([]);
   }
 });
 
-test("claim queries are total and deterministically ordered", () => {
+test("claim queries are exact, total, and deterministically ordered", () => {
   const ordered = (addresses: string[]) => {
     const routing = new RoutingConcept();
+    expect(routing._claims()).toEqual([]);
+    expect(routing._owner({ address: "/" })).toEqual([]);
+    expect(routing._address({ owner: "unknown" })).toEqual([]);
     for (const address of addresses) routing.claim({ owner: `owner:${address}`, address });
     return routing._claims();
   };
   const addresses = ["/z/", "/", "/b/", "/a/", "/%C3%A9/"];
-  expect(ordered(addresses).map(({ address }) => address)).toEqual(["/", "/%C3%A9/", "/a/", "/b/", "/z/"]);
+  expect(ordered(addresses)).toEqual(["/", "/%C3%A9/", "/a/", "/b/", "/z/"].map((address) => ({ owner: `owner:${address}`, address })));
   expect(ordered(addresses)).toEqual(ordered([...addresses].reverse()));
-
-  const routing = new RoutingConcept();
-  routing.claim({ owner: "kept", address: "/kept/" });
-  for (const owner of [1, null, {}, new String("kept"), "\ud800"]) {
-    expect(() => routing.claim({ owner, address: "/other/" })).toThrow(InvalidOwner);
-    expect(() => routing.release({ owner })).toThrow(InvalidOwner);
-    expect(routing._address({ owner })).toEqual([]);
-  }
-  expect(routing._owner({ address: "/missing/" })).toEqual([]);
-  expect(() => routing.release({ owner: "missing" })).toThrow(NotClaimed);
-});
-
-test("registry exposes only claim lifecycle refusals and queries", async () => {
-  expect(registration.refusals).toEqual({
-    ADDRESS_TAKEN: AddressTaken,
-    INVALID_ADDRESS: InvalidAddress,
-    INVALID_OWNER: InvalidOwner,
-    NOT_CLAIMED: NotClaimed,
-  });
-  expect(registration.specification.queries.map(({ name, promise }) => [name, promise])).toEqual([
-    ["_address", "optional"],
-    ["_owner", "optional"],
-    ["_claims", "many"],
-  ]);
-
-  const concepts = conceptSet({ Routing: registration });
-  const app = assemble({ conceptSet: concepts, instances: concepts.implementations(), composition: {} });
-  expect(await app.concepts.Routing.claim({ owner: "one", address: "/one/" })).toMatchObject({ changed: true });
-  expect(await app.concepts.Routing.claim({ owner: "two", address: "/one/" })).toEqual({
-    error: "ADDRESS_TAKEN",
-    detail: "Another owner has already claimed this address.",
-  });
 });

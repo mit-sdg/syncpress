@@ -2,16 +2,23 @@
 
 ## Purpose
 
-Coordinate one aggregate task answer with failures already delivered at its boundary,
-so settlement cannot race a second terminal answer.
+Track whether a post-start action refusal or fault has already triggered
+boundary delivery for an aggregate workflow, so later settlement frontiers can
+suppress further waves, side-effecting installation, or duplicate boundary
+answers, rather than orchestrating workflow phases or storing operator
+diagnostics.
 
 ## Principle
 
-Ada begins delivery for one task. An interruption records that another failure path
-already answered it; repeating the interruption changes nothing. Settling returns
-that interrupted result and closes the delivery. Another task remains independent.
-An interruption that arrives just before its begin is retained, so consequence
-ordering cannot erase an already delivered failure.
+Ada begins a delivery for one aggregate build flow and receives a fresh opaque
+`Delivery` identity. While the flow runs cleanly, mid-wave checks report
+`interrupted: false`. If an action refusal or fault occurs during the flow, a
+reaction calls `interrupt`, marking the delivery interrupted (repeating
+`interrupt` is idempotent with `changed: false`). At the next settlement
+frontier, `check` or `settle` reports `interrupted: true`, letting the workflow
+halt without advancing or installing. Calling `settle` closes and removes the
+delivery; a later `check`, `interrupt`, or `settle` on the closed delivery is
+refused.
 
 ## Types
 
@@ -22,58 +29,67 @@ ordering cannot erase an already delivered failure.
 
 ```state
 a set of Deliveries with
-  a task String
-  an active Flag
   an interrupted Flag
+  a purpose String
 
-Rule: one-delivery-per-task: At most one delivery exists per task.
-Rule: task-identity: A task is an opaque well-formed Unicode string delivery task identity.
+Rule: independent-deliveries: Each `begin` allocates a fresh `Delivery` identity that starts active with `interrupted` false and the caller-supplied `purpose`.
+Rule: purpose-retained: The caller-supplied `purpose` is stored exactly as given and is never interpreted by this concept; it decides nothing.
+Rule: single-active-delivery: At most one `Delivery` is active at a time; `begin` is refused while one is active, so `_active` has at most one row.
+Rule: terminal-settlement: `settle` removes the active `Delivery`; once settled, that `Delivery` is no longer active and cannot be interrupted, checked, or settled again.
 ```
 
 ## Actions
 
 ```actions
-beginDelivery(task: String) : returns (task: String, changed: Flag)
-  where task is not Text
+begin (purpose: String) : returns (delivery: Delivery)
+  where a Delivery is active
   then
-    refuses INVALID_TASK "A delivery task must be a well-formed text identity."
-  where task already has an active delivery
+    refuses BEGIN_DELIVERY_ACTIVE "A delivery is already active."
+  where no Delivery is active
   then
-    returns task, changed
-  where true
-  then
-    add or activate its delivery without clearing an earlier interruption
-    returns task, changed
+    create an active Delivery with interrupted false and the given purpose
+    returns delivery
 
-recordInterruption(task: String) : returns (task: String, changed: Flag)
-  where task is not Text
+interrupt (delivery: Delivery) : returns (delivery: Delivery, changed: Flag)
+  where delivery is not in Deliveries
   then
-    refuses INVALID_TASK "A delivery task must be a well-formed text identity."
-  where task is already interrupted
+    refuses INTERRUPT_DELIVERY_NOT_ACTIVE "There is no such active delivery."
+  where delivery is in Deliveries and delivery has interrupted true
   then
-    returns task, changed
-  where true
+    retain delivery with interrupted true and set changed false
+    returns delivery, changed
+  where delivery is in Deliveries and delivery has interrupted false
   then
-    add or interrupt its delivery and return task and changed true
-    returns task, changed
+    set delivery interrupted true and changed true
+    returns delivery, changed
 
-settle(task: String) : returns (task: String, interrupted: Flag)
-  where task is not Text
+check (delivery: Delivery) : returns (delivery: Delivery, interrupted: Flag)
+  where delivery is not in Deliveries
   then
-    refuses INVALID_TASK "A delivery task must be a well-formed text identity."
-  where task has no active delivery
+    refuses CHECK_DELIVERY_NOT_ACTIVE "There is no such active delivery."
+  where delivery is in Deliveries
   then
-    refuses DELIVERY_NOT_ACTIVE "This task has no active aggregate delivery."
-  where true
+    read delivery's interrupted flag without closing delivery
+    returns delivery, interrupted
+
+settle (delivery: Delivery) : returns (delivery: Delivery, interrupted: Flag)
+  where delivery is not in Deliveries
   then
-    remove and return its delivery result
-    returns task, interrupted
+    refuses SETTLE_DELIVERY_NOT_ACTIVE "There is no such active delivery."
+  where delivery is in Deliveries
+  then
+    remove delivery from Deliveries and return its final interrupted flag
+    returns delivery, interrupted
 ```
 
 ## Queries
 
 ```queries
-_delivery (task: String) : optional (active: Flag, interrupted: Flag)
-  Returns no row when the Task has no retained Delivery, including after
-  `settle`.
+_delivery (delivery: Delivery) : optional (interrupted: Flag)
+  answers whether an active Delivery has been interrupted
+  answers no row when delivery is unknown or has already been settled
+
+_active () : optional (delivery: Delivery, interrupted: Flag, purpose: String)
+  answers the single active Delivery with its interrupted flag and caller-supplied purpose
+  answers no row when no Delivery is active, including after settlement
 ```

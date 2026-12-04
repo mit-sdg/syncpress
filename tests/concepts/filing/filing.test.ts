@@ -236,19 +236,18 @@ test("refuses unknown roots, escaping paths, noncanonical paths, and non-byte co
 test("path helpers share one canonical directory grammar", () => {
   expect(syncpressComputations.joinPath({ prefix: "", name: "page.md" })).toBe("page.md");
   expect(syncpressComputations.joinPath({ prefix: "posts/design", name: "page.md" })).toBe("posts/design/page.md");
-  expect(syncpressComputations.directoryPath({ path: "page.md" })).toBe("");
-  expect(syncpressComputations.directoryPath({ path: "posts/design/page.md" })).toBe("posts/design");
-  expect(syncpressComputations.relativePath({ path: "posts/design/page.md", prefix: "posts" })).toBe("design/page.md");
-  expect(syncpressComputations.relativePath({ path: "other/page.md", prefix: "posts" })).toBeNull();
+  expect(syncpressComputations.outputPathAddress({ path: "page.md" })).toBe("/page.md");
+  expect(syncpressComputations.outputPathAddress({ path: "posts/design/index.html" })).toBe("/posts/design/");
+  expect(syncpressComputations.addressOutputPath({ address: "/posts/design/" })).toBe("posts/design/index.html");
 
   for (const prefix of ["posts/", "./posts", "posts\\design"]) {
-    expect(syncpressComputations.joinPath({ prefix, name: "page.md" })).toBeNull();
+    expect(syncpressComputations.joinPath({ prefix, name: "page.md" })).toBe("");
   }
   for (const name of ["", ".", "..", "nested/page.md", "bad\\name"]) {
-    expect(syncpressComputations.joinPath({ prefix: "posts", name })).toBeNull();
+    expect(syncpressComputations.joinPath({ prefix: "posts", name })).toBe("");
   }
   for (const path of ["", "./page.md", "posts//page.md", "../page.md"]) {
-    expect(syncpressComputations.directoryPath({ path })).toBeNull();
+    expect(syncpressComputations.outputPathAddress({ path })).toBe("");
   }
 });
 

@@ -1,13 +1,9 @@
 import { registerConcept } from "@mit-sdg/sync-engine/assembly";
 import {
-  InvalidSubject,
-  InvalidWidths,
-  OriginalNotFound,
-  RenditionFailed,
+  GenerateOriginalNotFound,
+  GeneratePolicyNotConfigured,
+  IngestInvalidContent,
   TranscodingConcept,
-  UnreadableImage,
-  UnsupportedFormat,
-  UnsupportedSourceFormat,
 } from "./transcoding.ts";
 import spec from "@design/concepts/Transcoding.md" with { type: "text" };
 
@@ -15,12 +11,8 @@ export const transcoding = registerConcept({
   class: TranscodingConcept,
   spec,
   refusals: {
-    INVALID_SUBJECT: InvalidSubject,
-    UNREADABLE_IMAGE: UnreadableImage,
-    UNSUPPORTED_SOURCE_FORMAT: UnsupportedSourceFormat,
-    ORIGINAL_NOT_FOUND: OriginalNotFound,
-    INVALID_WIDTHS: InvalidWidths,
-    UNSUPPORTED_FORMAT: UnsupportedFormat,
-    RENDITION_FAILED: RenditionFailed,
+    INGEST_INVALID_CONTENT: IngestInvalidContent,
+    GENERATE_POLICY_NOT_CONFIGURED: GeneratePolicyNotConfigured,
+    GENERATE_ORIGINAL_NOT_FOUND: GenerateOriginalNotFound,
   },
 });

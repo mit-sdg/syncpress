@@ -2,22 +2,20 @@
 
 ## Purpose
 
-Record which host locations a run wants and observe their resolution-time
-containment and overlap under one base, so composition can reject an unsafe
-location plan before asking another owner to use it.
+Ground a host base directory and observe resolution-time symlink containment and
+pairwise realpath overlap for named locations (including absent output paths),
+rather than storing endpoint request parameters or loading file contents.
 
 ## Principle
 
-Ada records that the base should be `/srv/site` and that output should go to
-`build`. Grounding the recorded base succeeds because it is a real directory.
-She admits `content` under the name `content` and gets an absolute location
-inside the base. She admits `../elsewhere` and gets a location that reports
-itself outside. She admits `linked/content`, where `linked` is a symbolic link
-to another disk; it looks contained but reports that it does not stay inside
-once links are resolved. She admits `build` before it exists and still gets a
-stable answer, and its location does not overlap `content`. Admitting a name
-again replaces what that name locates. Grounding another base forgets every
-location admitted under the previous one.
+Ada grounds `/srv/site`; it succeeds because it is a real directory. She
+inspects `content`, getting an absolute path contained inside the base both
+lexically and after symlink resolution. She inspects `../elsewhere`, which
+reports itself outside, and `linked/content`, where `linked` points outside the
+base, which reports lexical containment but `resolved: false`. She inspects an
+absent `dist` output directory and verifies it does not overlap `content`.
+Re-inspecting a name replaces that place; grounding a different base discards
+all places admitted under the previous base.
 
 ## Types
 
@@ -25,116 +23,94 @@ location admitted under the previous one.
 opaque Status
   One of `"grounded"`, `"admitted"`, or `"problem"`.
 
-Code is LOCATION_MISSING or LOCATION_NOT_DIRECTORY or LOCATION_UNRESOLVABLE
-  A stable problem code reported when a host base or location cannot be grounded or resolved.
+Code is BASE_NOT_GROUNDED or LOCATION_MISSING or LOCATION_NOT_DIRECTORY or LOCATION_UNRESOLVABLE
+  A stable problem code reported when a host base or location cannot be grounded or resolved, or when a location is inspected before any base is grounded.
 ```
 
 ## State
 
 ```state
-a set of Requests with
-  a name String
-  a path String
-
-a set of Bases with
-  a path String
-  a real String
+a Base with
+  an optional path String
+  an optional real String
 
 a set of Places with
-  a name String
+  a unique name String
   a path String
   a real String
   a contained Flag
   a resolved Flag
 
-Rule: host-observations on establishBase, inspectLocation: Paths and containment flags describe the host when the action runs. They are not capabilities or locks and may become stale immediately. inspectLocation may observe a missing trailing location; establishBase requires a present directory.
-Rule: stable-place-identity on establishBase, inspectLocation: Each Name determines one Place identity. Replacing a Place, grounding another Base, and later admitting the Name preserve that identity.
-Rule: names-and-paths: A location name is an opaque, nonempty well-formed Unicode string chosen by the caller; a requested or input location path (including a `Request`'s retained `path` and action input `path` arguments) is nonempty well-formed Unicode text that need not be absolute, whereas observed `Base` and `Place` `path` and `real` values (and returned observed `path` and `real` outputs) are absolute native host paths represented as well-formed text, where `path` preserves the observed absolute spelling and `real` replaces each resolved symbolic link with its target (appending remaining literal segments to the real path of the nearest existing ancestor for a missing location).
+Rule: host-observations: Paths and containment flags record host observations when each action runs and are not filesystem locks; `establishBase` requires an existing non-symlink directory, whereas `inspectLocation` may observe an absent trailing path by resolving its nearest existing ancestor.
+Rule: stable-place-identity: Each `name` determines one stable `Place` identity across replacement, base changes, and re-admission.
+Rule: names-and-paths: Place names and input paths are nonempty well-formed Unicode text; observed `path` and `real` values are absolute native host paths where `real` resolves symbolic links.
 ```
 
 ## Actions
 
 ```actions
-recordRequest(name: String, path: String) : returns (name: String, path: String)
-  where name or path is not well-formed, non-empty text
+establishBase (path: String) : returns (status: Status, path?: String, real?: String, code?: Code, detail?: String)
+  where path is not well-formed, nonempty text
   then
-    refuses INVALID_LOCATION "A location must be well-formed, non-empty text."
-  where true
+    refuses ESTABLISH_INVALID_LOCATION "A base directory path must be well-formed, nonempty text."
+  where path is valid text and the host path is missing
   then
-    record path under name, replacing any earlier request with that name
-    returns name, path
-
-establishBase(path: String) : returns (status: Status, path?: String, real?: String, code?: Code, detail?: String)
-  where path is not well-formed, non-empty text
-  then
-    refuses INVALID_LOCATION "A location must be well-formed, non-empty text."
-  where the location is missing
-  then
-    produce status problem, code LOCATION_MISSING, and "This required directory is missing."
+    leave Base and Places unchanged and set status to problem with code LOCATION_MISSING and detail
     returns status, path, real, code, detail
-  where the location is a symbolic link or not a directory
+  where path is valid text and the host path is a symbolic link or not a directory
   then
-    produce status problem, code LOCATION_NOT_DIRECTORY, and "This required location must be a directory that is not a symbolic link."
+    leave Base and Places unchanged and set status to problem with code LOCATION_NOT_DIRECTORY and detail
     returns status, path, real, code, detail
-  where the location cannot be inspected or resolved
+  where path is valid text and the host path cannot be inspected or resolved
   then
-    produce status problem, code LOCATION_UNRESOLVABLE, and "This location could not be resolved."
+    leave Base and Places unchanged and set status to problem with code LOCATION_UNRESOLVABLE and detail
     returns status, path, real, code, detail
-  where the base is already this exact absolute path
+  where path is valid text, resolves to an existing non-symlink directory, and Base already holds that exact absolute path
   then
-    keep the base and every admitted place, and return status grounded with its paths
+    retain Base and every Place unchanged with status grounded
     returns status, path, real, code, detail
-  where the base is new or different
+  where path is valid text, resolves to an existing non-symlink directory, and Base is absent or holds a different absolute path
   then
-    make path absolute against the process working directory
-    replace the Base, discard every admitted Place, and return status grounded with its paths
+    resolve path against the process working directory, replace Base, discard all Places, and set status grounded
     returns status, path, real, code, detail
 
-inspectLocation(name: String, path: String) : returns (status: Status, place?: Place, path?: String, real?: String, contained?: Flag, resolved?: Flag, code?: Code, detail?: String)
-  where no base is grounded
+inspectLocation (name: String, path: String) : returns (status: Status, place?: Place, path?: String, real?: String, contained?: Flag, resolved?: Flag, code?: Code, detail?: String)
+  where Base has no grounded path
   then
-    refuses NOT_GROUNDED "No base directory has been grounded."
-  where name or path is not well-formed, non-empty text
-  then
-    refuses INVALID_LOCATION "A location must be well-formed, non-empty text."
-  where some place has this name and exactly this path
-  then
-    produce status admitted with that place unchanged
+    leave Places unchanged and set status to problem with code BASE_NOT_GROUNDED and detail "No base directory has been grounded."
     returns status, place, path, real, contained, resolved, code, detail
-  where the location cannot be resolved
+  where Base is grounded and (name or path is not well-formed, nonempty text)
   then
-    produce status problem, code LOCATION_UNRESOLVABLE, and "This location could not be resolved."
+    refuses INSPECT_INVALID_LOCATION "A location name and path must be well-formed, nonempty text."
+  where Base is grounded, name and path are valid text, and the host location cannot be resolved
+  then
+    leave Places unchanged and set status to problem with code LOCATION_UNRESOLVABLE and detail
     returns status, place, path, real, contained, resolved, code, detail
-  where true
+  where Base is grounded, name and path are valid text, the location resolves, and a Place has name with the same resolved absolute path and real path
   then
-    make path absolute against the Base and resolve its existing portion
-    set contained from absolute-path containment and resolved from real-path containment
-    replace any Place with this Name and return status admitted with both flags
+    retain that Place unchanged with status admitted
+    returns status, place, path, real, contained, resolved, code, detail
+  where Base is grounded, name and path are valid text, the location resolves, and no Place for name matches its resolved absolute path and real path
+  then
+    resolve path against Base, resolve existing ancestors for real, compute lexical contained and realpath resolved flags, replace any Place for name, and set status admitted
     returns status, place, path, real, contained, resolved, code, detail
 ```
 
 ## Queries
 
 ```queries
-_requested (name: String) : optional (path: String)
-  Uses the exact caller-supplied Name and returns no row when no Request has that
-  Name. Returned path text is a value, not a live filesystem handle; queries do
-  not reinspect or re-resolve the host. No Locating query returns multiple rows,
-  so query ordering is not observable.
-
 _base () : optional (path: String, real: String)
-  Returns no row before a Base is grounded and otherwise reports the retained
-  observation from the most recent successful grounding.
+  answers the observed path and realpath of the grounded Base
+  answers no row before establishBase succeeds
 
 _place (place: Place) : optional (name: String, path: String, real: String, contained: Flag, resolved: Flag)
-  Uses exact Place identity and returns no row for an unknown Place.
+  answers the observed facts for an exact Place identity
+  answers no row when place is unknown or was discarded by a base change
 
 _named (name: String) : optional (place: Place)
-  Uses the exact caller-supplied Name and returns no row when no Place has that
-  Name.
+  answers the Place identity for exact name
+  answers no row when name is not well-formed text or has no admitted Place
 
 _overlapping (place: Place, other: Place) : one (overlapping: Flag)
-  Compares retained real paths and returns true when either location is at or
-  below the other. An unknown Place yields false because it occupies no
-  location.
+  answers true when both Places are known and either retained real path is equal to or below the other, and false otherwise
 ```

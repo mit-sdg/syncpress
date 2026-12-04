@@ -3,12 +3,20 @@ import { isProxy } from "node:util/types";
 import {
   CycleTag,
   Drop,
+  EchoTag,
+  Filter,
   IncludeTag,
   LayoutTag,
   Liquid,
   RenderTag,
+  TokenKind,
+  Value,
   toValueSync,
   type Template as LiquidTemplate,
+  type PropertyAccessToken,
+  type QuotedToken,
+  type RangeToken,
+  type Token,
   type Variable,
 } from "liquidjs";
 
@@ -21,8 +29,23 @@ const TEMPLATE_SYNTAX = "This Liquid template cannot be parsed.";
 const UNDEFINED_VARIABLE = "This Liquid template reads a context value that is not defined.";
 const UNSUPPORTED_TEMPLATE = "This Liquid feature is unsupported because its dependencies or escaping cannot be determined.";
 const USED_TEMPLATE_NOT_FOUND = "A rendered template is not defined.";
-const INVALID_TEMPLATE_ORIGIN = "A template origin must be well-formed text.";
-const TEMPLATE_NAME_TAKEN = "Another source already owns this template name.";
+const DEFINE_INVALID_INPUT = "Template name must be nonempty well-formed text and source must be well-formed text.";
+const FORGET_TEMPLATE_NOT_FOUND = "There is no such template.";
+const EVALUATE_SOURCE_INVALID_INPUT = "Evaluation part, source, and optional source location metadata must be well-formed.";
+const EVALUATE_TEMPLATE_INVALID_PART = "Evaluation part must be nonempty well-formed text.";
+
+export class DefineInvalidInput extends Error {
+  constructor() { super(DEFINE_INVALID_INPUT); }
+}
+export class ForgetTemplateNotFound extends Error {
+  constructor() { super(FORGET_TEMPLATE_NOT_FOUND); }
+}
+export class EvaluateSourceInvalidInput extends Error {
+  constructor() { super(EVALUATE_SOURCE_INVALID_INPUT); }
+}
+export class EvaluateTemplateInvalidPart extends Error {
+  constructor() { super(EVALUATE_TEMPLATE_INVALID_PART); }
+}
 
 export type TrustedWildcardPath = { readonly wildcard: readonly string[] };
 export type TrustedPath = readonly string[] | TrustedWildcardPath;
@@ -49,26 +72,26 @@ class LocatedTemplateError extends Error {
   }
 }
 
-export class TemplateSyntax extends LocatedTemplateError {
+class TemplateSyntax extends LocatedTemplateError {
   constructor(location: TemplateErrorLocation = {}, detail?: string) {
     super("TemplateSyntax", TEMPLATE_SYNTAX, location, detail);
   }
 }
 
-export class UnsupportedTemplate extends LocatedTemplateError {
+class UnsupportedTemplate extends LocatedTemplateError {
   constructor(readonly feature: string, location: TemplateErrorLocation = {}) {
     super("UnsupportedTemplate", UNSUPPORTED_TEMPLATE, location, feature);
   }
 }
 
-export class InvalidTrustedPath extends Error {
+class InvalidTrustedPath extends Error {
   constructor(readonly index: number) {
     super(INVALID_TRUSTED_PATH);
     this.name = "InvalidTrustedPath";
   }
 }
 
-export class InvalidTrustedValue extends Error {
+class InvalidTrustedValue extends Error {
   readonly path: readonly string[];
 
   constructor(path: readonly string[]) {
@@ -78,28 +101,7 @@ export class InvalidTrustedValue extends Error {
   }
 }
 
-export class InvalidTemplateOrigin extends Error {
-  constructor() {
-    super(INVALID_TEMPLATE_ORIGIN);
-    this.name = "InvalidTemplateOrigin";
-  }
-}
-
-export class TemplateNameTaken extends Error {
-  constructor() {
-    super(TEMPLATE_NAME_TAKEN);
-    this.name = "TemplateNameTaken";
-  }
-}
-
-export class TemplateNotFound extends Error {
-  constructor() {
-    super(TEMPLATE_NOT_FOUND);
-    this.name = "TemplateNotFound";
-  }
-}
-
-export class UsedTemplateNotFound extends LocatedTemplateError {
+class UsedTemplateNotFound extends LocatedTemplateError {
   constructor(
     readonly used: string,
     readonly referencedBy: string | undefined,
@@ -109,7 +111,7 @@ export class UsedTemplateNotFound extends LocatedTemplateError {
   }
 }
 
-export class RecursiveTemplate extends LocatedTemplateError {
+class RecursiveTemplate extends LocatedTemplateError {
   readonly cycle: readonly string[];
 
   constructor(cycle: readonly string[], location: TemplateErrorLocation) {
@@ -118,13 +120,13 @@ export class RecursiveTemplate extends LocatedTemplateError {
   }
 }
 
-export class UndefinedVariable extends LocatedTemplateError {
+class UndefinedVariable extends LocatedTemplateError {
   constructor(readonly variable: string | undefined, location: TemplateErrorLocation, detail?: string) {
     super("UndefinedVariable", UNDEFINED_VARIABLE, location, detail);
   }
 }
 
-export class TemplateFailed extends LocatedTemplateError {
+class TemplateFailed extends LocatedTemplateError {
   constructor(location: TemplateErrorLocation = {}, detail?: string) {
     super("TemplateFailed", TEMPLATE_FAILED, location, detail);
   }
@@ -148,56 +150,36 @@ type FailureRecord = {
   column: number | undefined;
 };
 
-type RenderAttemptFailure = {
-  status: "failed";
+type FailureDetails = {
   code: FailureCode;
   message: string;
-  source?: string;
   line?: number;
   column?: number;
 };
-type SourceRenderAttempt = {
-  status: "rendered" | "failed";
-  filling?: string;
-  output?: string;
-  code?: FailureCode;
-  message?: string;
-  source?: string;
-  line?: number;
-  column?: number;
+type DefineOutcome = {
+  status: "defined" | "invalid"; template?: string; changed?: boolean; code?: FailureCode; message?: string; line?: number; column?: number;
 };
-type TemplateRenderAttempt = Omit<SourceRenderAttempt, "filling"> & { rendering?: string };
-type Read = { path: string[] };
+type EvaluateOutcome = {
+  status: "rendered" | "failed"; output?: string; code?: FailureCode; message?: string; source?: string; line?: number; column?: number;
+};
+type EvaluationInput = {
+  subject: string;
+  part: string;
+  context: Record<string, unknown>;
+  trusted: readonly TrustedPath[];
+};
+
 type SegmentArray = Array<string | number | SegmentArray>;
 type Use = { used: string; location: TemplateErrorLocation };
 type PreparedTrustedPath =
   | { kind: "exact"; path: string[] }
   | { kind: "wildcard"; path: string[] };
-type Inspection = { templates: LiquidTemplate[]; uses: Use[]; directReads: Read[] };
 type TemplateRecord = {
   template: string;
   name: string;
   source: string;
   digest: string;
   uses: Use[];
-  directReads: Read[];
-};
-type FillingRecord = {
-  filling: string;
-  subject: string;
-  digest: string;
-  output: string;
-  uses: Use[];
-  tree: string[];
-  reads: Read[];
-};
-type RenderingRecord = {
-  rendering: string;
-  template: string;
-  subject: string;
-  output: string;
-  tree: string[];
-  reads: Read[];
 };
 
 type TokenWithPosition = {
@@ -231,17 +213,15 @@ function failureFromError(error: unknown): FailureRecord | undefined {
           ? "RECURSIVE_TEMPLATE"
           : error instanceof TemplateFailed
             ? "TEMPLATE_FAILED"
-            : error instanceof TemplateNotFound
-              ? "TEMPLATE_NOT_FOUND"
-              : error instanceof TemplateSyntax
-                ? "TEMPLATE_SYNTAX"
-                : error instanceof UndefinedVariable
-                  ? "UNDEFINED_VARIABLE"
-                  : error instanceof UnsupportedTemplate
-                    ? "UNSUPPORTED_TEMPLATE"
-                    : error instanceof UsedTemplateNotFound
-                      ? "USED_TEMPLATE_NOT_FOUND"
-                      : undefined;
+            : error instanceof TemplateSyntax
+              ? "TEMPLATE_SYNTAX"
+              : error instanceof UndefinedVariable
+                ? "UNDEFINED_VARIABLE"
+                : error instanceof UnsupportedTemplate
+                  ? "UNSUPPORTED_TEMPLATE"
+                  : error instanceof UsedTemplateNotFound
+                    ? "USED_TEMPLATE_NOT_FOUND"
+                    : undefined;
   if (code === undefined) return undefined;
   if (error instanceof LocatedTemplateError) {
     const message = error instanceof UndefinedVariable && error.variable !== undefined
@@ -275,6 +255,78 @@ function escapeOutput(this: unknown, value: unknown): string {
   return htmlEscape.call(this, value);
 }
 
+// Echo, including the line form inside a liquid block, doesn't use outputEscape.
+class EscapedEchoTag extends EchoTag {
+  override *render(...[context, emitter]: Parameters<EchoTag["render"]>) {
+    yield* super.render(context, {
+      ...emitter,
+      write: (value) => emitter.write(escapeOutput.call({ context }, value)),
+    });
+  }
+}
+
+const propertyFilters = new Set([
+  "find", "find_index", "group_by", "has", "map", "reject", "sort", "sort_natural", "sum", "where",
+]);
+// These filters evaluate a whole Liquid value (including any filter pipeline).
+const expressionFilters = new Set(["group_by_exp", "where_exp"]);
+
+function hasDynamicAccess(token: Token | undefined): boolean {
+  if (token === undefined) return false;
+  if (token.kind === TokenKind.PropertyAccess) {
+    return (token as PropertyAccessToken).props.some((part) =>
+      part.kind === TokenKind.PropertyAccess || part.kind === TokenKind.Range);
+  }
+  if (token.kind === TokenKind.Range) {
+    const { lhs, rhs } = token as RangeToken;
+    return hasDynamicAccess(lhs) || hasDynamicAccess(rhs);
+  }
+  return false;
+}
+
+function checkFilterSelectors(filter: Filter, engine: Liquid, location: TemplateErrorLocation): void {
+  if (filter.args.some((arg) => hasDynamicAccess(Array.isArray(arg) ? arg[1] : arg))) {
+    throw new UnsupportedTemplate("Dynamic context member access in filter arguments is not supported.", location);
+  }
+  if (propertyFilters.has(filter.name)) {
+    const selector = filter.args[0];
+    if (selector !== undefined && (Array.isArray(selector) || selector.kind === TokenKind.PropertyAccess || selector.kind === TokenKind.Range)) {
+      throw new UnsupportedTemplate("Filter property selectors must be static literals.", location);
+    }
+  } else if (expressionFilters.has(filter.name)) {
+    const expression = filter.args[1];
+    if (expression === undefined) return;
+    if (Array.isArray(expression) || expression.kind !== TokenKind.Quoted) {
+      throw new UnsupportedTemplate("Filter expressions must be quoted literals.", location);
+    }
+    let parsed: Value;
+    try {
+      parsed = new Value((expression as QuotedToken).content, engine);
+    } catch (error) {
+      throw new TemplateSyntax(location, detailFromError(error));
+    }
+    if (parsed.initial.postfix.some(hasDynamicAccess)) {
+      throw new UnsupportedTemplate("Dynamic context member access in filter expressions is not supported.", location);
+    }
+    for (const nested of parsed.filters) checkFilterSelectors(nested, engine, location);
+  }
+}
+
+function withoutTrust(value: unknown): unknown {
+  if (value instanceof TrustedHTML) return value.html;
+  // Filters can return compound values such as a reversed list of context
+  // records. Remove capabilities throughout the returned JSON-like value.
+  const entries = Array.isArray(value) ? denseArrayItems(value)?.map((item, index) => [String(index), item] as const)
+    : ownRecordEntries(value);
+  if (!entries) return value;
+  let result = value as object;
+  for (const [key, item] of entries) {
+    const untrusted = withoutTrust(item);
+    if (!Object.is(item, untrusted)) result = replaceOwnValue(result, key, untrusted);
+  }
+  return result;
+}
+
 function digest(source: string): string {
   return createHash("sha256").update(source).digest("hex");
 }
@@ -287,23 +339,36 @@ function pairKey(left: string, right: string): string {
   return JSON.stringify([left, right]);
 }
 
-function comparePaths(left: readonly string[], right: readonly string[]): number {
-  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
-    const comparison = left[index]! < right[index]! ? -1 : left[index]! > right[index]! ? 1 : 0;
-    if (comparison !== 0) return comparison;
-  }
-  return left.length - right.length;
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.isWellFormed();
 }
 
-function uniqueReads(paths: readonly (readonly string[])[]): Read[] {
-  const unique = new Map<string, string[]>();
-  for (const path of paths) unique.set(JSON.stringify(path), [...path]);
-  return [...unique.values()].sort(comparePaths).map((path) => ({ path }));
+// An internal file label cannot collide with a well-formed template name.
+const INLINE_LABEL = "\ud800";
+
+function failureDetails(failure: FailureRecord, lineOffset = 0): FailureDetails {
+  return {
+    code: failure.code,
+    message: failure.message.replaceAll(INLINE_LABEL, "inline source"),
+    ...(failure.line === undefined ? {} : { line: failure.line + lineOffset }),
+    ...(failure.column === undefined ? {} : { column: failure.column }),
+  };
+}
+
+function evaluationFailure(error: unknown, sourceName?: string, sourceLine = 1): EvaluateOutcome {
+  const failure = failureFromError(error) ?? failureFromError(new TemplateFailed({}, detailFromError(error)))!;
+  const inline = failure.templateName === INLINE_LABEL;
+  const source = inline || failure.templateName === undefined ? sourceName : failure.templateName;
+  return {
+    status: "failed",
+    ...failureDetails(failure, inline ? sourceLine - 1 : 0),
+    ...(source === undefined ? {} : { source }),
+  };
 }
 
 function copyPath(path: readonly string[]): string[] | undefined {
   try {
-    if (!Array.isArray(path) || Object.getPrototypeOf(path) !== Array.prototype) return undefined;
+    if (!Array.isArray(path) || isProxy(path) || Object.getPrototypeOf(path) !== Array.prototype) return undefined;
     const lengthDescriptor = Object.getOwnPropertyDescriptor(path, "length");
     if (lengthDescriptor === undefined || !("value" in lengthDescriptor) || lengthDescriptor.value === 0) return undefined;
     const length = lengthDescriptor.value as number;
@@ -348,7 +413,7 @@ function copyTrustedWildcardPath(value: unknown): string[] | undefined {
 
 function copyTrustedPaths(paths: readonly TrustedPath[]): PreparedTrustedPath[] {
   try {
-    if (!Array.isArray(paths) || Object.getPrototypeOf(paths) !== Array.prototype) throw new InvalidTrustedPath(0);
+    if (!Array.isArray(paths) || isProxy(paths) || Object.getPrototypeOf(paths) !== Array.prototype) throw new InvalidTrustedPath(0);
     const lengthDescriptor = Object.getOwnPropertyDescriptor(paths, "length");
     if (lengthDescriptor === undefined || !("value" in lengthDescriptor)) throw new InvalidTrustedPath(0);
     const length = lengthDescriptor.value as number;
@@ -509,7 +574,7 @@ function wildcardPaths(context: Record<string, unknown>, pattern: readonly strin
       return;
     }
 
-    if (!isPlainRecord(value)) throw new InvalidTrustedValue(path);
+    if (!isPlainRecord(value) && denseArrayItems(value) === undefined) throw new InvalidTrustedValue(path);
     let descriptor: PropertyDescriptor | undefined;
     try {
       descriptor = Object.getOwnPropertyDescriptor(value, segment);
@@ -536,7 +601,7 @@ function trustedContext(
       prepared = trustOne(prepared, path.path);
       continue;
     }
-    for (const match of wildcardPaths(prepared, path.path)) prepared = trustOne(prepared, match);
+    for (const match of wildcardPaths(context, path.path)) prepared = trustOne(prepared, match);
   }
   return prepared;
 }
@@ -592,151 +657,70 @@ function literalPath(segments: SegmentArray): string[] | undefined {
 export class TemplatingConcept {
   readonly #templatesByName = new Map<string, TemplateRecord>();
   readonly #templatesByID = new Map<string, TemplateRecord>();
-  readonly #fillingsBySubject = new Map<string, FillingRecord>();
-  readonly #fillingsByID = new Map<string, FillingRecord>();
-  readonly #renderingsByKey = new Map<string, RenderingRecord>();
-  readonly #renderingsByID = new Map<string, RenderingRecord>();
-  readonly #failuresBySubject = new Map<string, FailureRecord>();
-  readonly #failureCausesBySubject = new Map<string, unknown>();
-  readonly #originsByName = new Map<string, string>();
+  readonly #subjectTrees = new Map<string, string[]>();
 
-  define({ name, source }: { name: string; source: string }) {
-    if (this.#originsByName.has(name) && this.#templatesByName.get(name)?.source !== source) throw new TemplateNameTaken();
-    return this.#define(name, source);
-  }
+  constructor() {}
 
-  register({ name, source, origin }: { name: string; source: string; origin: unknown }) {
-    if (typeof origin !== "string" || !origin.isWellFormed()) throw new InvalidTemplateOrigin();
-    const current = this.#originsByName.get(name);
-    if (current !== undefined && current !== origin) throw new TemplateNameTaken();
-    const result = this.#define(name, source);
-    this.#originsByName.set(name, origin);
-    return result;
-  }
+  define({ name, source }: { name: string; source: string }): DefineOutcome {
+    if (!isText(name) || name.length === 0 || !isText(source)) throw new DefineInvalidInput();
+    let uses: Use[];
+    try {
+      uses = this.#inspect(source, name);
+    } catch (error) {
+      if (!(error instanceof TemplateSyntax || error instanceof UnsupportedTemplate)) throw error;
+      return { status: "invalid", ...failureDetails(failureFromError(error)!) };
+    }
 
-  #define(name: string, source: string) {
-    const inspected = this.#inspect(source, name);
     const current = this.#templatesByName.get(name);
-    if (current?.source === source) return { template: current.template, changed: false };
+    if (current?.source === source) return { status: "defined", template: current.template, changed: false };
 
     const template = current?.template ?? identity("template", name);
-    const record: TemplateRecord = {
-      template,
-      name,
-      source,
-      digest: digest(source),
-      uses: inspected.uses,
-      directReads: inspected.directReads,
-    };
+    const record: TemplateRecord = { template, name, source, digest: digest(source), uses };
     this.#templatesByName.set(name, record);
     this.#templatesByID.set(template, record);
-    return { template, changed: true };
+    return { status: "defined", template, changed: true };
   }
 
   forget({ name }: { name: string }) {
     const record = this.#templatesByName.get(name);
-    if (record === undefined) throw new TemplateNotFound();
+    if (record === undefined) throw new ForgetTemplateNotFound();
     this.#templatesByName.delete(name);
-    this.#originsByName.delete(name);
     this.#templatesByID.delete(record.template);
-    for (const [key, rendering] of this.#renderingsByKey) {
-      if (rendering.template !== record.template) continue;
-      this.#renderingsByKey.delete(key);
-      this.#renderingsByID.delete(rendering.rendering);
-    }
     return { template: record.template };
   }
 
-  renderSource({
-    subject,
-    source,
-    context,
-    trusted,
-    sourceName,
-    sourceLine = 1,
-  }: {
-    subject: string;
-    source: string;
-    context: Record<string, unknown>;
-    trusted: readonly TrustedPath[];
-    sourceName?: string;
-    sourceLine?: number;
-  }) {
+  evaluateSource({
+    subject, part, source, context, trusted, sourceName, sourceLine = 1,
+  }: EvaluationInput & { source: string; sourceName?: string; sourceLine?: number }): EvaluateOutcome {
+    if (!isText(part) || part.length === 0 || !isText(source) ||
+      (sourceName !== undefined && !isText(sourceName)) ||
+      !Number.isSafeInteger(sourceLine) || sourceLine <= 0) {
+      throw new EvaluateSourceInvalidInput();
+    }
     try {
-      const inspected = this.#inspect(source, sourceName);
+      const uses = this.#inspect(source, INLINE_LABEL);
       const prepared = trustedContext(context, trusted);
-      this.#assertGraph(inspected.uses, sourceName);
-      const tree = this.#tree(inspected.uses);
-      const reads = this.#effectiveReads(source, sourceName);
-      const output = this.#evaluate(source, prepared, sourceName);
-      const filling = this.#fillingsBySubject.get(subject)?.filling ?? identity("filling", subject);
-      const record: FillingRecord = {
-        filling,
-        subject,
-        digest: digest(source),
-        output,
-        uses: inspected.uses,
-        tree,
-        reads,
-      };
-      this.#fillingsBySubject.set(subject, record);
-      this.#fillingsByID.set(filling, record);
-      this.#clearFailure(subject);
-      return { filling, output };
+      this.#assertGraph(uses, INLINE_LABEL);
+      const output = this.#evaluate(source, prepared, INLINE_LABEL);
+      this.#subjectTrees.set(pairKey(subject, part), this.#tree(uses));
+      return { status: "rendered", output };
     } catch (error) {
-      this.#recordFailure(subject, error, sourceName, sourceLine - 1);
-      throw error;
+      return evaluationFailure(error, sourceName, sourceLine);
     }
   }
 
-  renderTemplate({
-    template,
-    subject,
-    context,
-    trusted,
-  }: {
-    template: string;
-    subject: string;
-    context: Record<string, unknown>;
-    trusted: readonly TrustedPath[];
-  }) {
+  evaluateTemplate({ template, subject, part, context, trusted }: EvaluationInput & { template: string }): EvaluateOutcome {
+    if (!isText(part) || part.length === 0) throw new EvaluateTemplateInvalidPart();
+    const record = this.#templatesByID.get(template);
+    if (record === undefined) return { status: "failed", code: "TEMPLATE_NOT_FOUND", message: TEMPLATE_NOT_FOUND };
     try {
-      const record = this.#templatesByID.get(template);
-      if (record === undefined) throw new TemplateNotFound();
       const prepared = trustedContext(context, trusted);
       this.#assertGraph(record.uses, record.name);
-      const tree = this.#tree(record.uses);
-      const reads = this.#effectiveReads(record.source, record.name);
       const output = this.#evaluate(record.source, prepared, record.name);
-      const key = pairKey(template, subject);
-      const rendering = this.#renderingsByKey.get(key)?.rendering ?? identity("rendering", template, subject);
-      const rendered: RenderingRecord = { rendering, template, subject, output, tree, reads };
-      this.#renderingsByKey.set(key, rendered);
-      this.#renderingsByID.set(rendering, rendered);
-      this.#clearFailure(subject);
-      return { rendering, output };
+      this.#subjectTrees.set(pairKey(subject, part), this.#tree(record.uses, record.name));
+      return { status: "rendered", output };
     } catch (error) {
-      this.#recordFailure(subject, error);
-      throw error;
-    }
-  }
-
-  /** Render for an aggregate workflow without turning an expected template failure into its boundary answer. */
-  attemptSource(input: Parameters<TemplatingConcept["renderSource"]>[0]): SourceRenderAttempt {
-    try {
-      return { status: "rendered" as const, ...this.renderSource(input) };
-    } catch (error) {
-      return this.#attemptFailure(input.subject, input.sourceName, error);
-    }
-  }
-
-  /** Render for an aggregate workflow without turning an expected template failure into its boundary answer. */
-  attemptTemplate(input: Parameters<TemplatingConcept["renderTemplate"]>[0] & { channel: string }): TemplateRenderAttempt {
-    const { channel: _channel, ...rendering } = input;
-    try {
-      return { status: "rendered" as const, ...this.renderTemplate(rendering) };
-    } catch (error) {
-      return this.#attemptFailure(input.subject, undefined, error);
+      return evaluationFailure(error, record.name);
     }
   }
 
@@ -745,69 +729,17 @@ export class TemplatingConcept {
     return record === undefined ? [] : [{ template: record.template, digest: record.digest }];
   }
 
-  _uses({ owner }: { owner: string }): { used: string }[] {
-    const record = this.#sourceOwner(owner);
-    return record?.uses.map(({ used }) => ({ used })) ?? [];
+  _tree({ template }: { template: string }): { used: string }[] {
+    const record = this.#templatesByID.get(template);
+    return record === undefined ? [] : this.#tree(record.uses).map((used) => ({ used }));
   }
 
-  _tree({ owner }: { owner: string }): { used: string }[] {
-    const rendering = this.#renderingsByID.get(owner);
-    if (rendering !== undefined) return rendering.tree.map((used) => ({ used }));
-    const filling = this.#fillingsByID.get(owner);
-    if (filling !== undefined) return filling.tree.map((used) => ({ used }));
-    const template = this.#templatesByID.get(owner);
-    return template === undefined ? [] : this.#tree(template.uses).map((used) => ({ used }));
+  _subjectTree({ subject, part }: { subject: string; part: string }): { used: string }[] {
+    if (!isText(part)) return [];
+    return this.#subjectTrees.get(pairKey(subject, part))?.map((used) => ({ used })) ?? [];
   }
 
-  _usedBy({ name }: { name: string }): { owner: string }[] {
-    return [...this.#templatesByID.values(), ...this.#fillingsByID.values()]
-      .filter((record) => record.uses.some((use) => use.used === name))
-      .map((record) => ({ owner: "template" in record ? record.template : record.filling }))
-      .sort((left, right) => (left.owner < right.owner ? -1 : left.owner > right.owner ? 1 : 0));
-  }
-
-  _reads({ owner }: { owner: string }): Read[] {
-    const rendering = this.#renderingsByID.get(owner);
-    if (rendering !== undefined) return rendering.reads.map(({ path }) => ({ path: [...path] }));
-    const filling = this.#fillingsByID.get(owner);
-    if (filling !== undefined) return filling.reads.map(({ path }) => ({ path: [...path] }));
-    const template = this.#templatesByID.get(owner);
-    return template === undefined ? [] : this.#effectiveReads(template.source, template.name);
-  }
-
-  _failure({ subject }: { subject: string }): FailureRecord[] {
-    const failure = this.#failuresBySubject.get(subject);
-    return failure === undefined ? [] : [{ ...failure }];
-  }
-
-  /** Resolve a failure to its named template, or to the caller's authored source. */
-  _failureLocation({ subject, fallbackSource }: { subject: string; fallbackSource: string }): {
-    source: string;
-    line: number | undefined;
-    column: number | undefined;
-  }[] {
-    const failure = this.#failuresBySubject.get(subject);
-    return failure === undefined
-      ? []
-      : [{ source: failure.templateName ?? fallbackSource, line: failure.line, column: failure.column }];
-  }
-
-  _filling({ subject }: { subject: string }): { filling: string; output: string }[] {
-    const record = this.#fillingsBySubject.get(subject);
-    return record === undefined ? [] : [{ filling: record.filling, output: record.output }];
-  }
-
-  _rendering({ template, subject }: { template: string; subject: string }): { rendering: string; output: string }[] {
-    const record = this.#renderingsByKey.get(pairKey(template, subject));
-    return record === undefined ? [] : [{ rendering: record.rendering, output: record.output }];
-  }
-
-  _of({ rendering }: { rendering: string }): { template: string; subject: string; output: string }[] {
-    const record = this.#renderingsByID.get(rendering);
-    return record === undefined ? [] : [{ template: record.template, subject: record.subject, output: record.output }];
-  }
-
-  #inspect(source: string, sourceName?: string): Inspection {
+  #inspect(source: string, sourceName?: string): Use[] {
     const engine = this.#engine(Object.create(null) as Record<string, string>);
     let templates: LiquidTemplate[];
     try {
@@ -822,6 +754,10 @@ export class TemplatingConcept {
       if (template instanceof IncludeTag) throw new UnsupportedTemplate("The include tag is not supported; use a literal render tag.", location);
       if (template instanceof LayoutTag) throw new UnsupportedTemplate("The Liquid layout tag is not supported; render a selected template instead.", location);
       if (template instanceof CycleTag) throw new UnsupportedTemplate("The cycle tag can bypass HTML output escaping.", location);
+      for (const argument of template.arguments?.() ?? []) {
+        const filters = argument instanceof Value ? argument.filters : argument instanceof Filter ? [argument] : [];
+        for (const filter of filters) checkFilterSelectors(filter, engine, location);
+      }
       if (!(template instanceof RenderTag)) return;
 
       const details = template as unknown as RenderDetails;
@@ -863,14 +799,7 @@ export class TemplatingConcept {
       }
     }
 
-    const paths: string[][] = [];
-    for (const variables of Object.values(analysis.globals)) {
-      for (const variable of variables) {
-        const path = literalPath(variable.toArray());
-        if (path !== undefined) paths.push(path);
-      }
-    }
-    return { templates, uses: this.#uniqueUses(uses), directReads: uniqueReads(paths) };
+    return this.#uniqueUses(uses);
   }
 
   #evaluate(
@@ -885,6 +814,8 @@ export class TemplatingConcept {
       const liquidError = error !== null && typeof error === "object" ? (error as LiquidErrorLike) : undefined;
       const location = locationFromError(error, sourceName);
       const detail = detailFromError(error);
+      const unsupported = error instanceof UnsupportedTemplate ? error : liquidError?.originalError;
+      if (unsupported instanceof UnsupportedTemplate) throw new UnsupportedTemplate(unsupported.feature, location);
       if (
         liquidError?.name === "UndefinedVariableError" &&
         typeof liquidError.originalError?.variableName === "string"
@@ -905,40 +836,28 @@ export class TemplatingConcept {
       strictVariables: true,
       templates,
     });
+    engine.registerTag("echo", EscapedEchoTag);
     // LiquidJS marks its built-in raw filter as an escaping bypass. Here it is
     // deliberately an ordinary identity filter; only trusted context values bypass.
-    engine.registerFilter("raw", (value: unknown) => (value instanceof TrustedHTML ? value.html : value));
+    engine.registerFilter("raw", (value: unknown) => value);
+    for (const [name, filter] of Object.entries(engine.filters)) {
+      const handler = typeof filter === "function" ? filter : filter.handler;
+      engine.registerFilter(name, function (value, ...args) {
+        if (name === "date") {
+          const input = value instanceof TrustedHTML ? value.html : value;
+          if (typeof input === "string" && /^(?:now|today)$/iu.test(input.trim())) {
+            throw new UnsupportedTemplate("The date filter requires an explicit instant; it cannot use the current date or time.");
+          }
+        }
+        return withoutTrust(toValueSync(handler.call(this, value, ...args)));
+      });
+    }
     return engine;
   }
 
-  #effectiveReads(source: string, sourceName?: string): Read[] {
-    try {
-      const engine = this.#engine(this.#templateSources(true));
-      const segments = engine.globalVariableSegmentsSync(engine.parse(source, sourceName), { partials: true });
-      const paths = segments.map((path) => literalPath(path));
-      if (paths.some((path) => path === undefined)) {
-        throw new UnsupportedTemplate("Dynamic context member access is not supported.", { templateName: sourceName });
-      }
-      return uniqueReads(paths as string[][]);
-    } catch (error) {
-      if (error instanceof UnsupportedTemplate) throw error;
-      throw new TemplateFailed(locationFromError(error, sourceName), detailFromError(error));
-    }
-  }
-
-  #templateSources(withMissingPlaceholders = false): Record<string, string> {
+  #templateSources(): Record<string, string> {
     const sources = Object.create(null) as Record<string, string>;
-    for (const record of this.#templatesByName.values()) {
-      Object.defineProperty(sources, record.name, { value: record.source, enumerable: true, configurable: true, writable: true });
-    }
-    if (withMissingPlaceholders) {
-      for (const record of this.#templatesByName.values()) {
-        for (const { used } of record.uses) {
-          if (Object.hasOwn(sources, used)) continue;
-          Object.defineProperty(sources, used, { value: "", enumerable: true, configurable: true, writable: true });
-        }
-      }
-    }
+    for (const record of this.#templatesByName.values()) sources[record.name] = record.source;
     return sources;
   }
 
@@ -985,7 +904,7 @@ export class TemplatingConcept {
     for (const use of uses) visit(use);
   }
 
-  #tree(uses: readonly Use[]): string[] {
+  #tree(uses: readonly Use[], rootName?: string): string[] {
     const tree: string[] = [];
     const visited = new Set<string>();
     const visit = (name: string): void => {
@@ -994,45 +913,12 @@ export class TemplatingConcept {
       tree.push(name);
       for (const nested of this.#templatesByName.get(name)?.uses ?? []) visit(nested.used);
     };
-    for (const use of uses) visit(use.used);
+    if (rootName !== undefined) {
+      visit(rootName);
+    } else {
+      for (const use of uses) visit(use.used);
+    }
     return tree;
   }
 
-  #sourceOwner(owner: string): TemplateRecord | FillingRecord | undefined {
-    return this.#templatesByID.get(owner) ?? this.#fillingsByID.get(owner);
-  }
-
-  #recordFailure(subject: string, error: unknown, sourceName?: string, lineOffset = 0): void {
-    const failure = failureFromError(error);
-    if (failure === undefined) return;
-    if (
-      failure.templateName === sourceName &&
-      failure.line !== undefined &&
-      Number.isSafeInteger(lineOffset) &&
-      lineOffset > 0
-    ) {
-      failure.line += lineOffset;
-    }
-    this.#failuresBySubject.set(subject, failure);
-    this.#failureCausesBySubject.set(subject, error);
-  }
-
-  #clearFailure(subject: string): void {
-    this.#failuresBySubject.delete(subject);
-    this.#failureCausesBySubject.delete(subject);
-  }
-
-  #attemptFailure(subject: string, fallbackSource: string | undefined, error: unknown): RenderAttemptFailure {
-    if (this.#failureCausesBySubject.get(subject) !== error) throw error;
-    const failure = this.#failuresBySubject.get(subject);
-    if (failure === undefined) throw error;
-    return {
-      status: "failed",
-      code: failure.code,
-      message: failure.message,
-      ...((failure.templateName ?? fallbackSource) === undefined ? {} : { source: failure.templateName ?? fallbackSource }),
-      ...(failure.line === undefined ? {} : { line: failure.line }),
-      ...(failure.column === undefined ? {} : { column: failure.column }),
-    };
-  }
 }

@@ -29,15 +29,21 @@ Install `@mit-sdg/syncpress` as a development dependency and invoke
 
 A failure detected before reconciliation leaves the preceding destination tree unchanged. Stale output is removed only as part of successful reconciliation.
 
-Reconciliation prepares a complete tree beside the destination, moves the previous destination aside, and then installs the prepared tree. If installation fails, Syncpress attempts to restore the previous destination. An operating-system or filesystem failure that prevents both installation and restoration can leave the destination absent while the previous tree remains in the transaction directory. Process termination during these final renames has the same operational risk. Do not treat output-directory replacement as a durable transaction across arbitrary filesystem or process failure.
+Installation compares the destination with its earlier snapshot, prepares a complete tree beside it, moves the previous destination aside, and installs the prepared tree. A build whose snapshot is stale fails with `INSTALLATION_FAILED` and a `SNAPSHOT_MISMATCH` diagnostic instead of overwriting newer output. Retry as a fresh build. Other installation cause diagnostics include `INSTALL_INVALID_TREE`, `INSTALLATION_FAILED`, and `RESTORATION_FAILED`; these identify invalid staged data, a failed installation, and failed restoration respectively.
+
+If a swap fails after moving the old tree, Syncpress attempts to restore it. Failed restoration or process termination during these renames can leave the destination absent and the previous tree in a sibling transaction directory named `.<destination>.installing-*`. Do not treat the replacement as durable across arbitrary filesystem or process failure.
 
 ### `build --watch`
 
-Watch mode performs a strict initial build, monitors the project recursively, and coalesces bursts of changes. The watcher is retained, but the initial build and every rebuild use separate fresh strict applications. A change during a rebuild queues another rebuild. Output reconciliation events are ignored. Failed rebuilds report diagnostics and retain the last successful output.
+Watch mode performs a strict initial build, monitors the project recursively, and coalesces bursts of changes. It pins the initial build's resolved output directory. Editing `paths.output` does not move an active session; restart to pick up a different configured destination. The watcher ignores that directory and its sibling installation transaction directories. Changes during a rebuild can queue another rebuild.
+
+An initial build failure prevents the session from starting. Later rebuild failures report diagnostics and leave the watcher attending changes. Pre-install failures leave the last output intact; a failed swap has the restoration limits described above. Each rebuild uses a fresh application.
 
 ### `dev`
 
-Development mode combines watch behavior with a server for the reconciled destination. It listens on `127.0.0.1:3000` by default. `--port` accepts an integer from 1 through 65535. HTML responses receive a small EventSource client, and connected pages reload only after a successful build.
+Development mode serves the watch session's pinned destination. The CLI listens on `127.0.0.1:3000` by default; `--port` accepts an integer from 1 through 65535. The programmatic server accepts only loopback hosts: dotted IPv4 literals in `127.0.0.0/8`, `::1`, and `localhost` (normalized to `127.0.0.1`). Other hosts return `NON_LOOPBACK_HOST`. In URLs, use brackets for IPv6, for example `http://[::1]:3000/`.
+
+HTML responses receive an EventSource client. After a build installs and the server accepts the publication, Live Reload notifies connected clients. A failed rebuild does not trigger a reload. HTTP reads may see a missing path during the directory swap or see new files before the notification; delivery of reload events is best effort.
 
 Use this server only for local development.
 
@@ -45,7 +51,7 @@ The current server maps request paths directly into the output directory. A proj
 
 ### `inspect`
 
-`inspect` accepts a canonical route beginning with `/` or a content-root-relative page path. It reports the source, selected template and transitive partials, layered data origins, collection positions, dependencies, outputs, route claims, stale reasons, and diagnostics. Inspection uses an isolated application and leaves the configured destination unchanged.
+`inspect` accepts a canonical route beginning with `/` or a content-root-relative page path. It reports the source, selected layout and transitive partials, layered data origins, collection positions, observed inputs, render attempt and conversion data, output claims, route claims, and diagnostics. Each output includes its `claim` identifier. Inspection uses an isolated application; it neither installs output nor computes stale reasons against a previous build.
 
 ## Deployment settings
 
@@ -70,7 +76,11 @@ deploy:
     description: Recent changes.
 ```
 
-The named collection must exist and `path` must be a portable output path. `site.origin` is required. Entry dates must be `YYYY-MM-DD` or timezone-qualified RFC 3339 values with an explicit offset.
+The named collection must exist. The output `path` defaults to `feed.xml`; if specified, it must be a nonempty portable output path. Set `site.origin`; omitting it produces `ORIGIN_REQUIRED`. An unknown collection produces `FEED_COLLECTION_NOT_FOUND`. Each card is checked for a claimed URL and a date in `YYYY-MM-DD` or RFC 3339 with an explicit time zone. An invalid card reports `INVALID_FEED_ENTRY` at `deploy.feed`; identical diagnostics at that location may be combined. An invalid entry prevents feed generation and blocks publication.
+
+A path such as `feeds/index.html` has canonical feed URL `/feeds/` before projection through the base path and origin. The feed uses the newest entry timestamp, or `1970-01-01T00:00:00Z` when the collection is empty.
+
+The feed title uses `deploy.feed.title`, then `site.title`, then `Syncpress`. The subtitle uses `deploy.feed.description`, then `site.description`. An entry uses `data.title` or `Untitled page`, and its summary uses the rendered excerpt or `data.description`. Each fallback takes the first text value, even if it is explicitly empty. Empty subtitles and summaries are omitted; nonempty summaries are escaped in `<summary type="html">`.
 
 ### Redirects
 
@@ -96,7 +106,7 @@ deploy:
       title: Article archive
 ```
 
-`perPage` must be positive. The route must contain exactly one `:page` marker. The collection and template must exist. Pagination generates one page even for an empty collection and participates in ordinary route collision checks.
+`perPage` must be a positive safe integer. The route must contain exactly one `:page` marker and expand to canonical routes. The collection and the selected layout must exist. Omit `template` to use `page.html`; an explicit empty template name is an error. Pagination generates one page even for an empty collection and participates in ordinary route collision checks.
 
 The pagination layout receives the ordinary `site`, `collections`, and `page` values plus:
 
@@ -113,10 +123,10 @@ For generated page number `N`, `page.source.path` is `[generated]/<pagination-na
 
 ## Failure classes
 
-The host rejects project-boundary failures immediately, including missing roots, unsafe configured paths, symbolic links, non-regular files, inaccessible entries, source/output overlap, and duplicate logical template names.
+At the build and inspection boundary, a missing required input or a non-text or malformed Unicode value returns `INVALID_INPUT`. Omitted or `null` build destinations select the configured output at that boundary. Empty text is different: it returns `INVALID_DIRECTORY`, `INVALID_DESTINATION`, or `INVALID_TARGET`, depending on the argument. These failures occur before staging. The public JavaScript functions and CLI supply their documented defaults; see [programmatic errors](./programmatic-api.md#errors) for how errors surface there.
 
-Build diagnostics accumulate independent domain failures. Current error categories include malformed front matter, invalid configuration, malformed patterns, route and output collisions, missing profiles or templates, Liquid failures, conversion and image failures, invalid local references, unsupported relative layout references, and deployment failures. Missing relative targets, unpublished document targets, and site-absolute paths absent from the completed route and output set are warnings; they do not block publication.
+Staging reports project-boundary failures such as missing roots, inaccessible entries, unsupported symbolic links or file kinds, and [overlapping or escaping project places](./configuration.md#paths). A `site.yaml` that is not UTF-8 reports `INVALID_ENCODING`. An unusable destination may report `INVALID_DESTINATION` or `DESTINATION_UNAVAILABLE` before installation.
 
-Diagnostics use the form `SEVERITY CODE source:line:column: message` when a source position is available. Configuration diagnostics point to YAML nodes. Liquid diagnostics point to the named template or authored body; body positions account for front matter. Generated references omit authored coordinates.
+Independent build errors accumulate. Route conflicts report `ADDRESS_TAKEN`; competing output claims report `PATH_CONTESTED`. Body conversion can report `CONVERSION_FAILED`. An error aborts only the affected page's attempt when it is attributable to that page, but blocks publication of the entire build. Missing relative targets, unpublished document targets, and site-absolute paths absent from the completed route and output set remain warnings.
 
-Strict errors retain error severity in watch and development mode. The previous successful site remains available until a clean rebuild reconciles. Successful command-line builds print warnings to standard error, while the programmatic API returns them in `BuildResult.diagnostics`.
+Diagnostics use `SEVERITY CODE source:line:column: message` when a source position is available. Configuration diagnostics point to YAML nodes. Liquid diagnostics point to the named template or authored body; body positions account for front matter. Generated references may not have authored coordinates. Successful CLI builds print warnings to standard error; successful programmatic builds return them in `BuildResult.diagnostics`.

@@ -47,7 +47,7 @@ Ordinary interpolated values are HTML-escaped:
 ```
 {% endraw %}
 
-The `raw` filter leaves its input unchanged, and ordinary output escaping still applies. Completed `page.content` is inserted as trusted HTML formed by the body pipeline. When `markdown.raw` is true, authored HTML passes through unsanitized. Rendered collection excerpts receive the same treatment through the fixed `collections/*/*/excerpt` capability. Other author values receive ordinary escaping.
+The `echo` tag uses the same escaping as interpolation, including `echo` statements inside a `liquid` block. The `raw` filter leaves its input unchanged; it does not turn ordinary escaped output into trusted HTML. Completed `page.content` is inserted as trusted HTML formed by the body pipeline. When `markdown.raw` is true, authored HTML passes through unsanitized. Rendered collection excerpts receive the same treatment through the fixed `collections/*/*/excerpt` capability. Other author values receive ordinary escaping.
 
 Ordinary Liquid output receives HTML text escaping. URI, CSS, and JavaScript contexts require separate validation. A template must validate author data before placing it in `href`, `src`, inline style, or script contexts.
 
@@ -67,7 +67,9 @@ Context paths must be static. `collections.posts` is supported; dynamic selectio
 ```
 {% endraw %}
 
-LiquidJS built-in tags and filters are available subject to the static-dependency restrictions above. Syncpress provides a fixed author-facing set of filters and tags.
+Use literal property selectors for filters such as `map`, `sort`, and `where`. For example, `map: "url"` is allowed; `map: selectedProperty` is not. Computed member access is also forbidden inside filter arguments and expressions. Unsupported selectors produce `UNSUPPORTED_TEMPLATE`.
+
+The `date` filter requires an explicit value. The strings `now` and `today` are rejected with `UNSUPPORTED_TEMPLATE` (including case variants and surrounding whitespace). Supply a date from configuration or page data instead of reading the build clock.
 
 ## Evaluation order
 
@@ -84,4 +86,4 @@ Layouts lack a content-relative source directory. Relative references introduced
 
 ## Template failures
 
-Missing layouts, missing includes, recursive include trees, syntax errors, unsupported constructs, undefined variables, and evaluation failures are fatal. Diagnostics retain the named template and one-based position where available. Body errors account for front-matter lines when reporting the source location.
+Missing layouts, missing includes, recursive include trees, syntax errors, unsupported constructs, undefined variables, and evaluation failures are fatal. Diagnostics retain the named template and one-based position where available. Body errors account for front-matter lines when reporting the source location. A failure aborts that page's attempt, not unrelated pages' attempts. A shared broken layout can affect every page that uses it; the build does not install any output while errors remain.

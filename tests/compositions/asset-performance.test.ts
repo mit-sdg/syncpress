@@ -18,14 +18,16 @@ test("binary action payloads reach concepts intact without traversal by occurren
     });
     const digest = createHash("sha256").update(content).digest("hex");
     const destination = join(directory, "output");
-    const { Emitting, Filing } = application.concepts;
+    const { Filing, Installing, Manifesting } = application.concepts;
     const root = await Filing.ensureRoot({ name: "binary" }) as { root: string };
     const filed = await Filing.putFile({ root: root.root, path: "large.pdf", content });
     expect(filed).toMatchObject({ digest, changed: true });
-    await Emitting.configureDestination({ destination, prefix: join(directory, ".publish-") });
-    expect(await Emitting.intend({ producer: "download", path: "large.pdf", content, medium: "application/pdf" })).toMatchObject({ digest });
-    // Instrumented actions take an input mapping, including zero-input actions.
-    expect(await Reflect.apply(Emitting.reconcile, Emitting, [{}])).toEqual({ written: 1, replaced: 0, kept: 0, removed: 0 });
+    await Installing.configureDestination({ destination, prefix: join(directory, ".publish-") });
+    await Reflect.apply(Manifesting.open, Manifesting, [{}]);
+    expect(await Manifesting.intend({ producer: "download", claim: "primary", path: "large.pdf", content, medium: "application/pdf" })).toMatchObject({ digest });
+    await Reflect.apply(Manifesting.seal, Manifesting, [{}]);
+    const entries = (await Manifesting._entries()).map(({ path, content }) => ({ path, content }));
+    expect(await Installing.install({ entries })).toEqual({ status: "installed", written: 1, replaced: 0, kept: 0, removed: 0 });
     expect(await readFile(join(destination, "large.pdf"))).toEqual(Buffer.from(content));
   } finally {
     await rm(directory, { recursive: true, force: true });

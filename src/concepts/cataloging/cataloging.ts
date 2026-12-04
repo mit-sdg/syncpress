@@ -1,14 +1,33 @@
 import { isProxy } from "node:util/types";
-import { compilePortableGlob } from "@compositions/computations.ts";
+import picomatch from "picomatch";
 
-export class InvalidText extends Error {}
-export class InvalidDirection extends Error {}
-export class InvalidField extends Error {}
-export class InvalidCondition extends Error {}
-export class InvalidSelector extends Error {}
-export class InvalidCard extends Error {}
-export class CatalogNotFound extends Error {}
-export class NotIncluded extends Error {}
+export class IndexCatalogNotFound extends Error {
+  constructor() {
+    super("There is no such catalog.");
+    this.name = "IndexCatalogNotFound";
+  }
+}
+
+export class IndexInvalidText extends Error {
+  constructor() {
+    super("Indexing path and tiebreak must be well-formed text.");
+    this.name = "IndexInvalidText";
+  }
+}
+
+export class UnindexNotIncluded extends Error {
+  constructor() {
+    super("This item is not indexed in that catalog.");
+    this.name = "UnindexNotIncluded";
+  }
+}
+
+export class RemoveCatalogNotFound extends Error {
+  constructor() {
+    super("There is no such catalog.");
+    this.name = "RemoveCatalogNotFound";
+  }
+}
 
 export type Direction = "asc" | "desc";
 export type NormalizedValue = null | boolean | number | string | NormalizedValue[] | NormalizedRecord;
@@ -30,10 +49,10 @@ type CatalogRecord = {
   selector: string;
   matches: (path: string) => boolean;
 };
-type EntryRecord = {
+type EntryRecord<Item> = {
   entry: string;
   catalog: string;
-  item: string;
+  item: Item;
   path: string;
   key: NormalizedValue | undefined;
   tiebreak: string;
@@ -42,14 +61,34 @@ type EntryRecord = {
 
 class UnsupportedValue extends Error {}
 
+type Invalid = {
+  status: "invalid";
+  code: string;
+  detail: string;
+};
+type DeclareResult = { status: "declared" | "invalid"; catalog?: string; changed?: boolean; code?: string; detail?: string };
+type IndexResult = { status: "indexed" | "excluded" | "invalid"; entry?: string; changed?: boolean; code?: string; detail?: string };
+
+function invalid(code: string, detail: string): Invalid {
+  return { status: "invalid", code, detail };
+}
+
 const encoder = new TextEncoder();
 const fieldPattern = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.isWellFormed();
 }
 
-function requireText(value: unknown): asserts value is string {
-  if (!isText(value)) throw new InvalidText();
+function compilePortableGlob(selector: unknown): (path: string) => boolean {
+  if (!isText(selector) || selector === "" || selector.normalize("NFC") !== selector ||
+      /^[a-z]:\//i.test(selector) || /[\\\u0000-\u001f\u007f]/u.test(selector) ||
+      selector.startsWith("!") || selector.split("/").some((part) => part === "" || part === "." || part === "..")) {
+    throw new Error("Invalid portable glob.");
+  }
+  const matcher = picomatch.makeRe(selector, {
+    dot: true, nocase: false, nonegate: true, strictBrackets: true, debug: true, windows: false,
+  });
+  return (path) => matcher.test(path);
 }
 
 function compareText(left: string, right: string): number {
@@ -223,33 +262,29 @@ function entryIdentity(catalog: string, item: string): string {
   return `entry:${JSON.stringify([catalog, item])}`;
 }
 
-function normalizeField(field: unknown): string {
-  if (typeof field !== "string" || !fieldPattern.test(field)) throw new InvalidField();
-  return field;
+function isField(field: unknown): field is string {
+  return typeof field === "string" && fieldPattern.test(field);
 }
 
 function normalizeCondition(condition: unknown): CatalogCondition | null {
   if (condition === null) return null;
-  try {
-    if (typeof condition !== "object" || Array.isArray(condition) || isProxy(condition)) throw new InvalidCondition();
-    const prototype = Object.getPrototypeOf(condition);
-    if (prototype !== Object.prototype && prototype !== null) throw new InvalidCondition();
-    const keys = Reflect.ownKeys(condition);
-    if (keys.some((key) => typeof key !== "string")) throw new InvalidCondition();
-    for (const key of keys as string[]) {
-      const descriptor = Object.getOwnPropertyDescriptor(condition, key);
-      if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) throw new InvalidCondition();
-    }
-    const record = condition as Record<string, unknown>;
-    const field = normalizeField(record.field);
-    if (record.test === "exists" && keys.length === 2) return { test: "exists", field };
-    if ((record.test === "equals" || record.test === "contains") && keys.length === 3) {
-      return { test: record.test, field, value: normalizeValue(record.value) };
-    }
-  } catch {
-    throw new InvalidCondition();
+  if (typeof condition !== "object" || Array.isArray(condition) || isProxy(condition)) throw new UnsupportedValue();
+  const prototype = Object.getPrototypeOf(condition);
+  if (prototype !== Object.prototype && prototype !== null) throw new UnsupportedValue();
+  const keys = Reflect.ownKeys(condition);
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(condition, key);
+    if (typeof key !== "string" || !descriptor?.enumerable || !("value" in descriptor)) throw new UnsupportedValue();
   }
-  throw new InvalidCondition();
+  if (!Object.hasOwn(condition, "field") || !Object.hasOwn(condition, "test")) throw new UnsupportedValue();
+  const record = condition as Record<string, unknown>;
+  const { field, test } = record;
+  if (!isField(field)) throw new UnsupportedValue();
+  if (test === "exists" && keys.length === 2) return { test, field };
+  if ((test === "equals" || test === "contains") && keys.length === 3 && Object.hasOwn(condition, "value")) {
+    return { test, field, value: normalizeValue(record.value) };
+  }
+  throw new UnsupportedValue();
 }
 
 function readField(card: NormalizedRecord, field: string): NormalizedValue | undefined {
@@ -277,83 +312,88 @@ function accepts(card: NormalizedRecord, condition: CatalogCondition | null): bo
 }
 
 /** Catalog projected items under declared admission and deterministic ordering policy. */
-export class CatalogingConcept {
+export class CatalogingConcept<Item extends string = string> {
   readonly #catalogsByName = new Map<string, CatalogRecord>();
   readonly #catalogsByID = new Map<string, CatalogRecord>();
-  readonly #entries = new Map<string, EntryRecord>();
+  readonly #entries = new Map<string, EntryRecord<Item>>();
+  readonly #evaluations = new Map<string, Map<Item, boolean>>();
+
+  constructor() {}
 
   declare({
-    name,
-    selector,
-    direction,
-    sort,
-    condition,
+    name, selector, direction, sort, condition,
   }: {
     name: unknown;
-    selector: unknown;
+    selector: string;
     direction: unknown;
     sort: unknown;
     condition: unknown;
-  }) {
-    requireText(name);
-    requireText(selector);
+  }): DeclareResult {
+    if (!isText(name) || name === "") return invalid("INVALID_CATALOG_NAME", "A catalog name must be nonempty well-formed text.");
     let matches: (path: string) => boolean;
     try {
       matches = compilePortableGlob(selector);
     } catch {
-      throw new InvalidSelector();
+      return invalid("INVALID_SELECTOR", "A selector must be a valid portable glob.");
     }
-    if (direction !== "asc" && direction !== "desc") throw new InvalidDirection();
-    const normalizedSort = sort === null ? null : normalizeField(sort);
-    const normalizedCondition = normalizeCondition(condition);
+    if (direction !== "asc" && direction !== "desc") return invalid("INVALID_DIRECTION", "Direction must be asc or desc.");
+    if (sort !== null && !isField(sort)) return invalid("INVALID_FIELD", "A configured field must use dotted ASCII segments.");
+    let normalizedCondition: CatalogCondition | null;
+    try {
+      normalizedCondition = normalizeCondition(condition);
+    } catch {
+      return invalid("INVALID_CONDITION", "A condition must specify a valid test, field, and any required value.");
+    }
     const existing = this.#catalogsByName.get(name);
     if (existing === undefined) {
       const catalog = catalogIdentity(name);
-      const record: CatalogRecord = { catalog, name, selector, matches, direction, sort: normalizedSort, condition: normalizedCondition };
+      const record: CatalogRecord = { catalog, name, selector, matches, direction, sort, condition: normalizedCondition };
       this.#catalogsByName.set(name, record);
       this.#catalogsByID.set(catalog, record);
-      return { catalog, changed: true };
+      return { status: "declared", catalog, changed: true };
     }
     const changed =
       existing.direction !== direction ||
       existing.selector !== selector ||
-      existing.sort !== normalizedSort ||
+      existing.sort !== sort ||
       !equalCondition(existing.condition, normalizedCondition);
-    if (!changed) return { catalog: existing.catalog, changed: false };
+    if (!changed) return { status: "declared", catalog: existing.catalog, changed: false };
+    this.#evaluations.delete(existing.catalog);
     existing.direction = direction;
     existing.selector = selector;
     existing.matches = matches;
-    existing.sort = normalizedSort;
+    existing.sort = sort;
     existing.condition = normalizedCondition;
     for (const [entry, record] of this.#entries) {
       if (record.catalog !== existing.catalog) continue;
       if (!matches(record.path) || !accepts(record.card, normalizedCondition)) this.#entries.delete(entry);
-      else record.key = normalizedSort === null ? undefined : readField(record.card, normalizedSort);
+      else record.key = sort === null ? undefined : readField(record.card, sort);
     }
-    return { catalog: existing.catalog, changed: true };
+    return { status: "declared", catalog: existing.catalog, changed: true };
   }
 
-  index({ catalog, item, path, tiebreak, card }: { catalog: unknown; item: unknown; path: unknown; tiebreak: unknown; card: unknown }) {
-    requireText(catalog);
-    requireText(item);
-    requireText(path);
-    requireText(tiebreak);
+  index({ catalog, item, path, tiebreak, card }: {
+    catalog: string; item: Item; path: unknown; tiebreak: unknown; card: unknown;
+  }): IndexResult {
     const policy = this.#catalogsByID.get(catalog);
-    if (policy === undefined) throw new CatalogNotFound();
+    if (policy === undefined) throw new IndexCatalogNotFound();
+    if (!isText(path) || !isText(tiebreak)) throw new IndexInvalidText();
 
     let normalizedCard: NormalizedRecord;
     try {
       normalizedCard = normalizeCard(card);
-    } catch (error) {
-      if (error instanceof UnsupportedValue) throw new InvalidCard();
-      throw error;
+    } catch {
+      return invalid("INVALID_CARD", "An indexed card must be a valid mapping.");
     }
 
     const entry = entryIdentity(catalog, item);
     const existing = this.#entries.get(entry);
-    if (!policy.matches(path) || !accepts(normalizedCard, policy.condition)) {
-      return { entry, included: false, changed: existing === undefined ? false : this.#entries.delete(entry) };
-    }
+    const included = policy.matches(path) && accepts(normalizedCard, policy.condition);
+    const evaluations = this.#evaluations.get(catalog) ?? new Map<Item, boolean>();
+    evaluations.set(item, included);
+    this.#evaluations.set(catalog, evaluations);
+    if (!included) return { status: "excluded", changed: this.#entries.delete(entry) };
+
     const normalizedKey = policy.sort === null ? undefined : readField(normalizedCard, policy.sort);
     if (
       existing !== undefined &&
@@ -362,37 +402,36 @@ export class CatalogingConcept {
       existing.tiebreak === tiebreak &&
       equalValue(existing.card, normalizedCard)
     ) {
-      return { entry, included: true, changed: false };
+      return { status: "indexed", entry, changed: false };
     }
     this.#entries.set(entry, { entry, catalog, item, path, key: normalizedKey, tiebreak, card: normalizedCard });
-    return { entry, included: true, changed: true };
+    return { status: "indexed", entry, changed: true };
   }
 
-  unindex({ catalog, item }: { catalog: unknown; item: unknown }) {
-    requireText(catalog);
-    requireText(item);
+  unindex({ catalog, item }: { catalog: string; item: Item }) {
     const entry = entryIdentity(catalog, item);
-    if (!this.#entries.delete(entry)) throw new NotIncluded();
+    if (!this.#entries.delete(entry)) throw new UnindexNotIncluded();
+    this.#evaluations.get(catalog)?.delete(item);
     return { entry };
   }
 
   removeCatalog({ name }: { name: unknown }) {
-    requireText(name);
-    const catalog = this.#catalogsByName.get(name);
-    if (catalog === undefined) throw new CatalogNotFound();
+    const catalog = isText(name) ? this.#catalogsByName.get(name) : undefined;
+    if (catalog === undefined) throw new RemoveCatalogNotFound();
     let count = 0;
     for (const [entry, record] of this.#entries) {
       if (record.catalog !== catalog.catalog) continue;
       this.#entries.delete(entry);
       count += 1;
     }
-    this.#catalogsByName.delete(name);
+    this.#catalogsByName.delete(catalog.name);
     this.#catalogsByID.delete(catalog.catalog);
+    this.#evaluations.delete(catalog.catalog);
     return { catalog: catalog.catalog, count };
   }
 
-  withdraw({ item }: { item: unknown }) {
-    requireText(item);
+  withdraw({ item }: { item: Item }) {
+    for (const evaluations of this.#evaluations.values()) evaluations.delete(item);
     let count = 0;
     for (const [entry, record] of this.#entries) {
       if (record.item !== item) continue;
@@ -407,6 +446,7 @@ export class CatalogingConcept {
     this.#catalogsByName.clear();
     this.#catalogsByID.clear();
     this.#entries.clear();
+    this.#evaluations.clear();
     return { count };
   }
 
@@ -424,8 +464,7 @@ export class CatalogingConcept {
       : [{ catalog: catalog.catalog, selector: catalog.selector, direction: catalog.direction, sort: catalog.sort, condition: cloneCondition(catalog.condition) }];
   }
 
-  _entries({ catalog }: { catalog: unknown }): { entry: string; item: string; card: NormalizedRecord }[] {
-    if (!isText(catalog)) return [];
+  _entries({ catalog }: { catalog: string }): { entry: string; item: Item; card: NormalizedRecord }[] {
     const record = this.#catalogsByID.get(catalog);
     if (record === undefined) return [];
     return [...this.#entries.values()]
@@ -434,8 +473,7 @@ export class CatalogingConcept {
       .map(({ entry, item, card }) => ({ entry, item, card: cloneRecord(card) }));
   }
 
-  _membership({ item }: { item: unknown }): { entry: string; catalog: string; name: string }[] {
-    if (!isText(item)) return [];
+  _membership({ item }: { item: Item }): { entry: string; catalog: string; name: string }[] {
     return [...this.#entries.values()]
       .filter((entry) => entry.item === item)
       .map((entry) => ({ entry: entry.entry, catalog: this.#catalogsByID.get(entry.catalog)! }))
@@ -443,10 +481,14 @@ export class CatalogingConcept {
       .map(({ entry, catalog }) => ({ entry, catalog: catalog.catalog, name: catalog.name }));
   }
 
-  _position({ catalog, item }: { catalog: unknown; item: unknown }): { index: number }[] {
-    if (!isText(catalog) || !isText(item)) return [];
+  _position({ catalog, item }: { catalog: string; item: Item }): { index: number }[] {
     const index = this._entries({ catalog }).findIndex((entry) => entry.item === item);
     return index === -1 ? [] : [{ index }];
+  }
+
+  _evaluated({ catalog, item }: { catalog: string; item: Item }): { included: boolean }[] {
+    const included = this.#evaluations.get(catalog)?.get(item);
+    return included === undefined ? [] : [{ included }];
   }
 
   _record(): { catalogs: NormalizedRecord } {
@@ -461,7 +503,7 @@ export class CatalogingConcept {
     return { catalogs };
   }
 
-  #compareEntries(left: EntryRecord, right: EntryRecord, direction: Direction): number {
+  #compareEntries(left: EntryRecord<Item>, right: EntryRecord<Item>, direction: Direction): number {
     const leftMissing = left.key === undefined;
     const rightMissing = right.key === undefined;
     if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;

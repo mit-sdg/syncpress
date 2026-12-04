@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import sharp from "sharp";
 import { buildSite, inspectSite, runCli, serveSite, watchSite } from "@syncpress/syncpress";
+import type { SitePolicy } from "../../types/index.d.ts";
 
 const exampleDirectory = resolve(import.meta.dir, "../../example");
 const goldenPath = resolve(import.meta.dir, "../golden/example-site.json");
@@ -67,6 +68,24 @@ test("the example site produces its exact deterministic golden tree", async () =
       removed: 1,
       diagnostics: [],
     });
+    const expectedPolicy = {
+      site: { basePath: "/syncpress/", origin: "https://mit-sdg.github.io" },
+      paths: { content: "content", templates: "templates", public: "public", assets: "assets", output: "dist" },
+      defaults: [{ index: 0, match: "**/*.md", values: { build: { template: "page.html" } } }],
+      collections: [{ name: "posts", match: "posts/**/*.md", direction: "desc", sort: "data.date", condition: null }],
+      markdown: { extensions: ["tables", "footnotes", "strikethrough", "autolinks"], raw: true, headingIds: true, excerptSeparator: "<!--more-->" },
+      images: { widths: [1], formats: ["avif", "webp", "original"] },
+      deploy: {
+        nojekyll: true, requireNotFound: true, sitemap: true,
+        feed: { collection: "posts", path: "feed.xml" },
+        redirects: { "/start/": "/guides/getting-started/" },
+        pagination: { journal: { collection: "posts", perPage: 1, route: "/journal/:page/", template: "page.html", title: "Field note archive" } },
+      },
+    } satisfies SitePolicy;
+    const { defaults, collections, ...sections } = expectedPolicy;
+    expect(first.policy).toMatchObject(sections);
+    expect(first.policy.defaults[0]).toMatchObject(defaults[0]!);
+    expect(first.policy.collections).toEqual(expect.arrayContaining(collections));
     await expectGoldenTree(destination);
 
     const index = await readFile(join(destination, "index.html"), "utf8");
@@ -98,16 +117,27 @@ test("the example site produces its exact deterministic golden tree", async () =
   }
 }, BUILD_TEST_TIMEOUT_MS);
 
-test("concurrent builds serialize reconciliation at one destination", async () => {
+test("concurrent builds serialize publication and can retry a stale destination snapshot", async () => {
   const destination = await mkdtemp(join(tmpdir(), "syncpress-concurrent-site-"));
   try {
-    const results = await Promise.all([
+    const results = await Promise.allSettled([
       buildSite(exampleDirectory, destination),
       buildSite(exampleDirectory, destination),
     ]);
-    expect(results.map(({ outputDirectory }) => outputDirectory)).toEqual([destination, destination]);
-    expect(results.map(({ written }) => written).sort((left, right) => left - right)).toEqual([0, 34]);
-    expect(results.map(({ kept }) => kept).sort((left, right) => left - right)).toEqual([0, 34]);
+    // An invocation that inspected the directory after the first swap can keep
+    // every file. If it inspected before the swap, it must not use that snapshot.
+    const completed = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+    expect(completed.filter(({ written }) => written === 34)).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        expect(String(result.reason)).toContain("INSTALLATION_FAILED");
+        expect(String(result.reason)).toContain("SNAPSHOT_MISMATCH");
+      } else {
+        expect(result.value.outputDirectory).toBe(destination);
+        expect(result.value.written + result.value.kept).toBe(34);
+      }
+    }
+    await expect(buildSite(exampleDirectory, destination)).resolves.toMatchObject({ written: 0, replaced: 0, kept: 34, removed: 0 });
     await expectGoldenTree(destination);
   } finally {
     await rm(destination, { recursive: true, force: true });
@@ -213,7 +243,7 @@ test("rejects a configured output symlink that escapes the project", async () =>
     await copyExample(project);
     await symlink(outside, join(project, "dist"));
 
-    await expect(buildSite(project)).rejects.toThrow("Configured paths.output must stay inside the site directory");
+    await expect(buildSite(project)).rejects.toThrow("OUTSIDE_PROJECT");
   } finally {
     await rm(project, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
@@ -231,7 +261,7 @@ test("generates a feed for a portable output path that is not a route", async ()
 
     await buildSite(project, "dist");
     expect(await readFile(join(destination, "feeds", "index.html"), "utf8")).toContain(
-      "https://mit-sdg.github.io/syncpress/feeds/index.html",
+      "https://mit-sdg.github.io/syncpress/feeds/",
     );
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -306,7 +336,7 @@ test("generated route collisions retain route diagnostics and finish deployment 
       ),
     );
 
-    await expect(buildSite(project, "dist")).rejects.toThrow("ROUTE_COLLISION");
+    await expect(buildSite(project, "dist")).rejects.toThrow("ADDRESS_TAKEN");
   } finally {
     await rm(project, { recursive: true, force: true });
   }
@@ -350,8 +380,8 @@ test("reports multiple location-aware configuration errors before staging source
     await mkdir(destination);
     await writeFile(join(destination, "previous.txt"), "keep this file\n");
 
-    await expect(buildSite(project)).rejects.toThrow("INVALID_CONFIGURATION site.yaml:4");
-    await expect(buildSite(project)).rejects.toThrow("site.origin is required");
+    await expect(buildSite(project)).rejects.toThrow("INVALID_FIELD site.yaml:4");
+    await expect(buildSite(project)).rejects.toThrow("MISSING_DEPENDENCY site.yaml:7");
     expect(await readFile(join(destination, "previous.txt"), "utf8")).toBe("keep this file\n");
   } finally {
     await rm(project, { recursive: true, force: true });
@@ -401,17 +431,15 @@ test("inspect reports route ownership, template provenance, collection membershi
       source: { path: "posts/first.md" },
       template: { name: "post.html" },
       rendering: {
-        path: "posts/first.md",
-        profile: "markdown",
-        template: "post.html",
-        stage: "completed",
-        body: { source: expect.any(String) },
-        layout: { source: expect.any(String) },
+        attempt: expect.any(Number),
+        state: "COMMITTED",
+        body: expect.any(String),
+        layout: expect.any(String),
       },
     });
     expect(report.memberships).toContainEqual(expect.objectContaining({ name: "posts", index: 2 }));
     expect(report.renderings).toEqual([
-      expect.objectContaining({ attempt: report.rendering?.attempt, stage: "completed" }),
+      expect.objectContaining({ conversion: expect.any(String), profile: expect.any(String), digest: expect.any(String) }),
     ]);
     expect(report.dependencies.inputs).toContainEqual(expect.objectContaining({ input: expect.stringContaining("posts/first.md") }));
     expect(report.outputs).toContainEqual(expect.objectContaining({ path: "posts/first/index.html" }));
@@ -447,7 +475,7 @@ test("the development server serves reconciled output with a live-reload client"
   }
 }, BUILD_TEST_TIMEOUT_MS);
 
-test("the development server does not reload when a rebuild leaves its output unchanged", async () => {
+test("the development server announces both unchanged and changed successful installations", async () => {
   const project = await mkdtemp(join(tmpdir(), "syncpress-dev-reload-site-"));
   const destination = await mkdtemp(join(tmpdir(), "syncpress-dev-reload-output-"));
   let server: Awaited<ReturnType<typeof serveSite>> | undefined;
@@ -462,7 +490,7 @@ test("the development server does not reload when a rebuild leaves its output un
 
     // The project watch sees this file, but it is not one of the configured site inputs.
     await writeFile(join(project, "editor-note.tmp"), "not a site input\n");
-    await Bun.sleep(250);
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: reload\n\n");
     const about = join(project, "content", "about.md");
     await writeFile(about, (await readFile(about, "utf8")).replace("Design overview", "Updated design overview"));
 
@@ -515,7 +543,7 @@ test("watch ignores its own reconciliation transactions", async () => {
   }
 }, BUILD_TEST_TIMEOUT_MS);
 
-test("watch replaces its exclusions when configured output changes", async () => {
+test("watch keeps its initial output and exclusions when configured output changes", async () => {
   const project = await mkdtemp(join(tmpdir(), "syncpress-watch-output-"));
   let builds = 0;
   let resolveRebuilt: (() => void) | undefined;
@@ -542,7 +570,7 @@ test("watch replaces its exclusions when configured output changes", async () =>
       ]);
       await Bun.sleep(250);
       expect(builds).toBe(2);
-      expect(outputs).toEqual([join(project, "dist"), join(project, "public-dist")]);
+      expect(outputs).toEqual([join(project, "dist"), join(project, "dist")]);
     } finally {
       await watcher.close();
     }
@@ -767,7 +795,7 @@ test("an invalid asset output prefix fails before source staging", async () => {
     const configuration = await readFile(configurationPath, "utf8");
     await writeFile(configurationPath, configuration.replace("assets: assets", "assets: ../outside"));
 
-    await expect(buildSite(project, "dist")).rejects.toThrow("paths.assets");
+    await expect(buildSite(project, "dist")).rejects.toThrow("Expected a configuration value of type relativePath");
   } finally {
     await rm(project, { recursive: true, force: true });
   }
@@ -800,7 +828,7 @@ test("a configured root cannot escape through an intermediate symbolic link", as
     const configuration = await readFile(configurationPath, "utf8");
     await writeFile(configurationPath, configuration.replace("content: content", "content: linked/content"));
 
-    await expect(buildSite(project, "dist")).rejects.toThrow("must stay inside the site directory after resolving symbolic links");
+    await expect(buildSite(project, "dist")).rejects.toThrow("OUTSIDE_PROJECT");
   } finally {
     await rm(project, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });

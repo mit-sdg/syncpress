@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
-import { assemble, conceptSet } from "@mit-sdg/sync-engine/assembly";
 import { referencing as referencingRegistration } from "@concepts/referencing/registry.ts";
 import {
   InvalidForm,
-  InvalidText,
-  OverlappingMarkup,
+  DropInvalidPart,
+  ResolveInvalidValue,
+  ScanInvalidText,
   ReferenceNotFound,
   ReferencingConcept,
   SourceFinished,
-  UnrepresentableAddress,
 } from "@concepts/referencing/referencing.ts";
 
 test("discovers every supported HTML element and exposes structural roles and groups", () => {
@@ -192,6 +191,40 @@ test("parses srcset URL tokens, entities, descriptors, and candidate source posi
   expect(candidates[1]).toMatchObject({ line: 1, column: encodedBreak.indexOf("two.png") + 1 });
 });
 
+test("keeps exact srcset candidate coordinates after long numeric entities", () => {
+  const referencing = new ReferencingConcept();
+  for (const entity of [`&#${"0".repeat(65)}32;`, `&#x${"0".repeat(65)}20`]) {
+    const text = `<img srcset="one.png${entity} 1x, two.png 2x">`;
+    const { source, count } = referencing.scan({ subject: "page", part: "body", text });
+    expect(count).toBe(2);
+    expect(referencing._references({ source }).map(({ raw, index, line, column }) => ({ raw, index, line, column }))).toEqual([
+      { raw: "one.png", index: 0, line: 1, column: text.indexOf("one.png") + 1 },
+      { raw: "two.png", index: 1, line: 1, column: text.indexOf("two.png") + 1 },
+    ]);
+  }
+});
+
+test("handles foreign templates in both the fragment walk and hyperlink labels", () => {
+  const referencing = new ReferencingConcept();
+  const text = '<svg><template>sample<a href="/ignored">ignored</a></template></svg>'
+    + '<a href="/page"><svg><template>label</template></svg></a>'
+    + '<template><a href="/partial">Partial</a></template>';
+  const { source, count } = referencing.scan({ subject: "page", part: "body", text });
+  expect(count).toBe(2);
+  expect(referencing._references({ source }).map(({ raw, tag, label }) => ({ raw, tag, label }))).toEqual([
+    { raw: "/page", tag: "a", label: "label" },
+    { raw: "/partial", tag: "a", label: "Partial" },
+  ]);
+});
+
+test("srcset accepts zero density but discards zero widths and negative densities", () => {
+  const t = new ReferencingConcept();
+  const { source } = t.scan({ subject: "page", part: "body", text: '<img srcset="a 0x, b 0w, c -1x, d .5x">' });
+  expect(t._references({ source }).map(({ raw, index }) => ({ raw, index }))).toEqual([
+    { raw: "a", index: 0 }, { raw: "d", index: 1 },
+  ]);
+});
+
 test("serializes hostile address answers safely for quoted, unquoted, empty, valueless, and srcset attributes", () => {
   const referencing = new ReferencingConcept();
   const text = [
@@ -230,8 +263,13 @@ test("refuses overlapping markup and trusts one non-overlapping whole-element re
   const innerMarkup = `<picture data-safe="'&"><img></picture>`;
 
   referencing.resolve({ reference: primary!.reference, form: "markup", value: innerMarkup });
-  expect(() => referencing.resolve({ reference: candidate!.reference, form: "markup", value: "<other></other>" })).toThrow(OverlappingMarkup);
-  expect(() => referencing.resolve({ reference: outer!.reference, form: "markup", value: "<outer></outer>" })).toThrow(OverlappingMarkup);
+  for (const { reference } of [candidate!, outer!]) {
+    expect(referencing.resolve({ reference, form: "markup", value: "<other></other>" })).toEqual({
+      status: "invalid", reference, source: scanned.source, subject: "page", part: "markup",
+      code: "OVERLAPPING_MARKUP", detail: expect.any(String),
+    });
+    expect(referencing._reference({ reference })[0]).not.toHaveProperty("answer");
+  }
   expect(referencing._unanswered({ source: scanned.source }).map(({ reference }) => reference)).toContain(candidate!.reference);
 
   referencing.resolve({ reference: outer!.reference, form: "address", value: "/outer" });
@@ -334,22 +372,26 @@ test("uses HTML recovery without inventing references and rewrites source-backed
 
 test("validates action inputs and leaves queries total for invalid lookup values", () => {
   const referencing = new ReferencingConcept();
-  expect(() => referencing.scan({ subject: 1 as unknown as string, part: "body", text: "" })).toThrow(InvalidText);
-  expect(() => referencing.scan({ subject: "page", part: "body", text: "\uD800" })).toThrow(InvalidText);
-  expect(() => referencing.drop({ subject: "page", part: null as unknown as string })).toThrow(InvalidText);
+  expect(() => referencing.scan({ subject: "page", part: "\uD800", text: "" })).toThrow(ScanInvalidText);
+  expect(() => referencing.scan({ subject: "page", part: "body", text: "\uD800" })).toThrow(ScanInvalidText);
+  expect(() => referencing.drop({ subject: "page", part: null as unknown as string })).toThrow(DropInvalidPart);
   expect(() => referencing.resolve({ reference: "missing", form: "other" as never, value: "x" })).toThrow(InvalidForm);
-  expect(() => referencing.resolve({ reference: "missing", form: "address", value: 1 as unknown as string })).toThrow(InvalidText);
+  expect(() => referencing.resolve({ reference: "missing", form: "address", value: 1 as unknown as string })).toThrow(ResolveInvalidValue);
   expect(() => referencing.resolve({ reference: "missing", form: "address", value: "x" })).toThrow(ReferenceNotFound);
 
   const scalar = referencing.scan({ subject: "page", part: "scalar", text: '<a href="old">Old</a>' });
   const scalarReference = referencing._references({ source: scalar.source })[0]!;
-  expect(() => referencing.resolve({ reference: scalarReference.reference, form: "address", value: "bad\0address" })).toThrow(
-    UnrepresentableAddress,
-  );
+  expect(referencing.resolve({ reference: scalarReference.reference, form: "address", value: "bad\0address" })).toEqual({
+    status: "invalid", reference: scalarReference.reference, subject: "page", part: "scalar", source: scalar.source,
+    code: "UNREPRESENTABLE_ADDRESS", detail: expect.any(String),
+  });
   const set = referencing.scan({ subject: "page", part: "set", text: '<img srcset="old.png 1x">' });
   const candidate = referencing._references({ source: set.source })[0]!;
   for (const value of ["", ",leading.png", "trailing.png,", "one.png 1x, injected.png"]) {
-    expect(() => referencing.resolve({ reference: candidate.reference, form: "address", value })).toThrow(UnrepresentableAddress);
+    expect(referencing.resolve({ reference: candidate.reference, form: "address", value })).toEqual({
+      status: "invalid", reference: candidate.reference, subject: "page", part: "set", source: set.source,
+      code: "UNREPRESENTABLE_ADDRESS", detail: expect.any(String),
+    });
   }
   expect(referencing._unanswered({ source: scalar.source })).toHaveLength(1);
   expect(referencing._unanswered({ source: set.source })).toHaveLength(1);
@@ -361,43 +403,59 @@ test("validates action inputs and leaves queries total for invalid lookup values
   expect(referencing._finished({ subject: "page", part: 1 as unknown as string })).toEqual([]);
 });
 
-test("registry exposes every declared refusal with its normative message", async () => {
+test("registry exposes exactly the declared refusals and messages", () => {
   expect(referencingRegistration.refusals).toEqual({
-    INVALID_TEXT: InvalidText,
-    INVALID_FORM: InvalidForm,
-    REFERENCE_NOT_FOUND: ReferenceNotFound,
-    SOURCE_FINISHED: SourceFinished,
-    UNREPRESENTABLE_ADDRESS: UnrepresentableAddress,
-    OVERLAPPING_MARKUP: OverlappingMarkup,
+    SCAN_INVALID_TEXT: ScanInvalidText,
+    RESOLVE_INVALID_VALUE: ResolveInvalidValue,
+    RESOLVE_INVALID_FORM: InvalidForm,
+    RESOLVE_REFERENCE_NOT_FOUND: ReferenceNotFound,
+    RESOLVE_SOURCE_FINISHED: SourceFinished,
+    DROP_INVALID_PART: DropInvalidPart,
   });
-  expect(
-    referencingRegistration.specification.actions.flatMap(({ refusals }) =>
-      refusals.map(({ code, message }) => [code, message]),
-    ),
-  ).toEqual([
-    ["INVALID_TEXT", "Subjects, parts, identities, HTML, and answers must be well-formed text."],
-    ["INVALID_TEXT", "Subjects, parts, identities, HTML, and answers must be well-formed text."],
-    ["INVALID_FORM", "Answer form must be address or markup."],
-    ["REFERENCE_NOT_FOUND", "There is no such reference."],
-    ["SOURCE_FINISHED", "A finished source cannot accept a changed answer."],
-    ["UNREPRESENTABLE_ADDRESS", "This address cannot be represented as one HTML reference."],
-    ["OVERLAPPING_MARKUP", "A markup answer overlaps another markup answer."],
-    ["INVALID_TEXT", "Subjects, parts, identities, HTML, and answers must be well-formed text."],
+  expect(referencingRegistration.specification.actions.flatMap(({ refusals }) =>
+    refusals.map(({ code, message }) => [code, message]),
+  )).toEqual([
+    ["SCAN_INVALID_TEXT", "Scan part and HTML text must be well-formed text."],
+    ["RESOLVE_INVALID_VALUE", "A reference answer must be well-formed text."],
+    ["RESOLVE_INVALID_FORM", "Answer form must be address or markup."],
+    ["RESOLVE_REFERENCE_NOT_FOUND", "There is no such current reference."],
+    ["RESOLVE_SOURCE_FINISHED", "A finished HTML source cannot accept a changed answer."],
+    ["DROP_INVALID_PART", "Scan part must be well-formed text."],
   ]);
+});
 
-  const set = conceptSet({ Referencing: referencingRegistration });
-  const app = assemble({ conceptSet: set, instances: set.implementations(), composition: {} });
-  expect(await app.concepts.Referencing.scan({ subject: 1 as unknown as string, part: "body", text: "" })).toEqual({
-    error: "INVALID_TEXT",
-    detail: "Subjects, parts, identities, HTML, and answers must be well-formed text.",
+test("reports scanned raw values and answers separately and orders unanswered references across subjects", () => {
+  expect(ReferencingConcept.length).toBe(0);
+  const referencing = new ReferencingConcept();
+  expect(referencing._allUnanswered({ part: "body" })).toEqual([]);
+  const z = referencing.scan({ subject: "z", part: "body", text: '<a href="old&amp;x">Z</a>' });
+  const a = referencing.scan({ subject: "a", part: "body", text: '<img srcset="one, two 2x" src="/orig">' });
+  referencing.scan({ subject: "first", part: "layout", text: '<img src="/ignored">' });
+  const [first, second, image] = referencing._references({ source: a.source });
+  const [link] = referencing._references({ source: z.source });
+  expect(referencing._allUnanswered({ part: "body" })).toEqual([
+    ...[first!, second!, image!].map(({ reference }) => ({ subject: "a", source: a.source, reference })),
+    { subject: "z", source: z.source, reference: link!.reference },
+  ]);
+  const input = { reference: first!.reference, form: "address" as const, value: "/new" };
+  expect(referencing.resolve(input)).toEqual({
+    status: "resolved", source: a.source, subject: "a", part: "body", reference: first!.reference,
+    changed: true, completed: false,
   });
-  expect(await app.concepts.Referencing.resolve({ reference: "missing", form: "bad" as never, value: "x" })).toEqual({
-    error: "INVALID_FORM",
-    detail: "Answer form must be address or markup.",
-  });
-  expect(await app.concepts.Referencing.resolve({ reference: "missing", form: "address", value: "x" })).toEqual({
-    error: "REFERENCE_NOT_FOUND",
-    detail: "There is no such reference.",
-  });
-  await app.whenIdle();
+  expect(referencing._references({ source: a.source })).toEqual([
+    { ...first, form: "address", answer: "/new" }, second!, image!,
+  ]);
+  expect(referencing._reference({ reference: first!.reference })).toEqual([
+    { source: a.source, ...first, form: "address", answer: "/new" },
+  ]);
+  expect(referencing._unanswered({ source: a.source })).toEqual([second!, image!]);
+  expect(referencing._allUnanswered({ part: "body" }).map(({ reference }) => reference)).toEqual([
+    second!.reference, image!.reference, link!.reference,
+  ]);
+  expect(referencing._allUnanswered({ part: "\ud800" })).toEqual([]);
+  expect(referencing._finished({ subject: "a", part: "body" })).toEqual([]);
+  referencing.resolve({ ...input, value: "/corrected" });
+  expect(referencing._reference({ reference: first!.reference })[0]).toMatchObject({ raw: "one", answer: "/corrected" });
+  referencing.resolve({ reference: link!.reference, form: "address", value: "a\rb" });
+  expect(referencing._finished({ subject: "z", part: "body" })).toEqual([{ source: z.source, text: '<a href="a&#13;b">Z</a>' }]);
 });

@@ -2,83 +2,86 @@
 
 ## Purpose
 
-Give each thing one dependable canonical address in a shared space, so two
-things cannot silently use the same address.
+Maintain a global one-to-one mapping between opaque route owners and canonical
+site-absolute addresses, rejecting collisions and noncanonical spellings, rather
+than deriving routes from file paths, deciding page publication visibility, or
+staging output files.
 
 ## Principle
 
-Ada gives one note the address `/notes/design/`. Giving another note that address
-is refused, so the first note keeps it. Giving the first note the same address
-again changes nothing, while moving it to a free address keeps the note's claim
-identity. Releasing an address makes it free for someone else. Malformed
-requests leave every existing claim untouched.
+Ada claims `/notes/design/` for one page owner. Claiming `/notes/design/` for a
+second owner returns status `taken` with the existing holder while keeping the
+first claim intact. Re-claiming `/notes/design/` for the same owner returns
+status `claimed` with `changed: false`, while claiming `/notes/architecture/` for
+that owner atomically moves its claim and preserves its claim identity. Claiming
+a noncanonical address such as `/index.html` returns status `invalid` without
+changing any claims. Releasing an owner frees its address for reuse.
 
 ## Types
 
 ```types
+external Owner
+  Opaque identity of the entity claiming a canonical site route.
+
+opaque ClaimStatus
+  One of `"claimed"`, `"taken"`, or `"invalid"`.
 ```
 
 ## State
 
 ```state
 a set of Claims with
-  an owner String
-  an address String
+  a unique owner Owner
+  a unique address String
 
-Rule: stable-claim-identity on claim, release: Each Owner determines one collision-safe Claim identity. Moving, releasing, or reclaiming an Owner does not change it, and distinct Owners have distinct identities.
-Rule: owner-text: An owner is an opaque well-formed Unicode string (`Text`) supplied by the caller; empty text and punctuation have no special meaning.
-Rule: canonical-address: An address is a canonical site-absolute URI-path string starting with exactly one `/`, with no query or fragment, that is `/`, a directory address ending in `/`, or a file address ending in a canonical segment (using the portable NFC-normalized Unicode segment grammar: nonempty, Unicode scalar values only, neither `.` nor `..`, no slash, backslash, NUL, ASCII control character, or DEL, no leading/trailing/repeated `/`); an encoded segment leaves only ASCII letters, digits, and `-._~!$&'()*+,;=:@` literal with every other character encoded as uppercase `%HH` UTF-8 bytes (rejecting percent escapes for literal characters, lowercase escapes, malformed UTF-8, raw non-ASCII, encoded separators, non-NFC text, empty segments, and encoded `.` or `..`), and `/index.html` or any file address ending in `/index.html` is noncanonical in favor of its directory address.
+Rule: stable-identity: Claim identity is deterministically determined by `owner` and survives moves and release-then-claim.
+Rule: canonical-address: Every `address` is a canonical site-absolute URI path starting with exactly one `/`, with no query or fragment, that is `/`, a directory route ending in `/`, or a file route ending in a canonical encoded NFC segment (leaving only ASCII letters, digits, and `-._~!$&'()*+,;=:@` literal and encoding other UTF-8 bytes as uppercase `%HH`, rejecting empty segments, `.`, `..`, encoded separators, non-NFC text, `/index.html`, and any trailing `/index.html`).
 ```
 
 ## Actions
 
 ```actions
-claim(owner: String, address: String) : returns (claim: Claim, address: String, changed: Flag)
-  where owner is not Text
+claim (owner: Owner, address: String) : returns (status: ClaimStatus, claim?: Claim, address: String, changed?: Flag, holder?: Owner, code?: String, detail?: String)
+  where address is not a canonical site-absolute route
   then
-    refuses INVALID_OWNER "An owner must be a well-formed text identity."
-  where owner is Text and address is not canonical
+    leave Claims unchanged and set status to invalid with code INVALID_ADDRESS and detail
+    returns status, claim, address, changed, holder, code, detail
+  where another Owner claims address
   then
-    refuses INVALID_ADDRESS "An address must be a canonical site-absolute path."
-  where another owner claims address
-  then
-    refuses ADDRESS_TAKEN "Another owner has already claimed this address."
+    leave Claims unchanged and set status to taken with the existing holder, code ADDRESS_TAKEN, and detail
+    returns status, claim, address, changed, holder, code, detail
   where owner already claims address
   then
-    produce that claim and address with changed false
-    returns claim, address, changed
-  where address is free
+    retain the Claim unchanged with status claimed and changed false
+    returns status, claim, address, changed, holder, code, detail
+  where address is canonical and free
   then
-    replace any other claim for owner, preserving its identity
-    add the claim at address and return it with changed true
-    returns claim, address, changed
+    create or atomically move owner's Claim to address preserving Claim identity with status claimed and changed true
+    returns status, claim, address, changed, holder, code, detail
 
-release(owner: String) : returns (claim: Claim, address: String)
-  where owner is not Text
+release (owner: Owner) : returns (claim: Claim, address: String)
+  where no Claim exists for owner
   then
-    refuses INVALID_OWNER "An owner must be a well-formed text identity."
-  where owner has no claim
+    refuses RELEASE_NOT_CLAIMED "This owner has claimed no address."
+  where a Claim exists for owner
   then
-    refuses NOT_CLAIMED "This owner has claimed no address."
-  where owner has a claim
-  then
-    remove and return it with its address
+    remove owner's Claim and return its identity and prior address
     returns claim, address
 ```
 
 ## Queries
 
 ```queries
-_address (owner: String) : optional (address: String)
-  Uses the exact Owner. Returns no row when the lookup is not well-formed Text
-  or the Owner has no current claim. Routing query results are Text values and
-  expose no mutable retained buffer.
+_address (owner: Owner) : optional (address: String)
+  answers the canonical address claimed by owner
+  answers no row when owner holds no Claim
 
-_owner (address: String) : optional (owner: String)
-  Requires the exact canonical Address spelling. Returns no row when the lookup
-  is not well-formed Text, is noncanonical, or has no claim.
+_owner (address: String) : optional (owner: Owner)
+  answers the Owner holding exact canonical address
+  answers no row when address is not canonical text or is unclaimed
 
-_claims () : many (owner: String, address: String)
-  Returns every current claim in ascending UTF-8 byte order of canonical
-  Address, independent of claim arrival order.
+_claims () : many (owner: Owner, address: String)
+  answers every current route claim
+  answers no rows when no Claim exists
+  orders rows by address in ascending UTF-8 byte order
 ```

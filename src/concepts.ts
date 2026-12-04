@@ -2,22 +2,21 @@ import { conceptSet } from "@mit-sdg/sync-engine/assembly";
 import { syncpressComputations } from "./compositions/computations.ts";
 import { cataloging } from "./concepts/cataloging/registry.ts";
 import { commanding } from "./concepts/commanding/registry.ts";
+import { configuring } from "./concepts/configuring/registry.ts";
 import { converting } from "./concepts/converting/registry.ts";
-import { dependencyTracking } from "./concepts/dependency-tracking/registry.ts";
 import { deliveryArbitration } from "./concepts/delivery-arbitration/registry.ts";
 import { diagnosing } from "./concepts/diagnosing/registry.ts";
 import { documentParsing } from "./concepts/document-parsing/registry.ts";
-import { deploying } from "./concepts/deploying/registry.ts";
 import { embedding } from "./concepts/embedding/registry.ts";
-import { emitting } from "./concepts/emitting/registry.ts";
 import { filing } from "./concepts/filing/registry.ts";
-import { governing } from "./concepts/governing/registry.ts";
 import { holding } from "./concepts/holding/registry.ts";
+import { installing } from "./concepts/installing/registry.ts";
 import { layering } from "./concepts/layering/registry.ts";
 import { locating } from "./concepts/locating/registry.ts";
-import { phasing } from "./concepts/phasing/registry.ts";
+import { manifesting } from "./concepts/manifesting/registry.ts";
+import { paginating } from "./concepts/paginating/registry.ts";
+import { redirecting } from "./concepts/redirecting/registry.ts";
 import { referencing } from "./concepts/referencing/registry.ts";
-import { renderTracking } from "./concepts/render-tracking/registry.ts";
 import { routing } from "./concepts/routing/registry.ts";
 import { serving } from "./concepts/serving/registry.ts";
 import { templating } from "./concepts/templating/registry.ts";
@@ -29,22 +28,21 @@ export const applicationConceptSet = conceptSet(
   {
     Cataloging: cataloging,
     Commanding: commanding,
+    Configuring: configuring,
     Converting: converting,
-    DependencyTracking: dependencyTracking,
     DeliveryArbitration: deliveryArbitration,
     Diagnosing: diagnosing,
     DocumentParsing: documentParsing,
-    Deploying: deploying,
     Embedding: embedding,
-    Emitting: emitting,
     Filing: filing,
-    Governing: governing,
     Holding: holding,
+    Installing: installing,
     Layering: layering,
     Locating: locating,
-    Phasing: phasing,
+    Manifesting: manifesting,
+    Paginating: paginating,
+    Redirecting: redirecting,
     Referencing: referencing,
-    RenderTracking: renderTracking,
     Routing: routing,
     Serving: serving,
     Templating: templating,

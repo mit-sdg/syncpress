@@ -3,10 +3,11 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
-  InvalidLocation,
+  EstablishInvalidLocation,
+  InspectInvalidLocation,
   LocatingConcept,
-  NotGrounded,
 } from "@concepts/locating/locating.ts";
+import { locating as registration } from "@concepts/locating/registry.ts";
 
 let base: string;
 let outside: string;
@@ -22,22 +23,21 @@ afterEach(async () => {
 });
 
 describe("Locating", () => {
-  test("its principle: recorded locations become grounded, admitted, and settled", async () => {
+  test("its principle: grounded locations record lexical and real containment", async () => {
     const locating = new LocatingConcept();
     await mkdir(join(base, "content"));
     await mkdir(join(outside, "content"));
     await symlink(outside, join(base, "linked"));
 
-    expect(locating.recordRequest({ name: "site", path: base })).toEqual({ name: "site", path: base });
-    expect(locating.recordRequest({ name: "output", path: "build" })).toEqual({ name: "output", path: "build" });
-    expect(locating._requested({ name: "site" })).toEqual([{ path: base }]);
+    expect(LocatingConcept.length).toBe(0);
+    expect(locating._named({ name: "site" })).toEqual([]);
     expect(locating._base()).toEqual([]);
 
     expect(await locating.establishBase({ path: base })).toEqual({ status: "grounded", path: base, real: base });
     expect(locating._base()).toEqual([{ path: base, real: base }]);
 
     const content = await locating.inspectLocation({ name: "content", path: "content" });
-    if (content.status !== "admitted") throw new Error(content.detail);
+    if (content.status !== "admitted" || content.place === undefined) throw new Error(content.detail);
     expect(content).toMatchObject({ path: join(base, "content"), contained: true, resolved: true });
 
     const elsewhere = await locating.inspectLocation({ name: "elsewhere", path: "../elsewhere" });
@@ -59,7 +59,9 @@ describe("Locating", () => {
     try {
       await locating.establishBase({ path: other });
       expect(locating._named({ name: "content" })).toEqual([]);
-      expect(locating._requested({ name: "site" })).toEqual([{ path: base }]);
+      expect(locating._place({ place: content.place })).toEqual([]);
+      const readmitted = await locating.inspectLocation({ name: "content", path: "content" });
+      expect(readmitted).toMatchObject({ status: "admitted", place: content.place });
     } finally {
       await rm(other, { recursive: true, force: true });
     }
@@ -82,19 +84,25 @@ describe("Locating", () => {
         detail: "This required location must be a directory that is not a symbolic link.",
       });
     }
-    await expect(locating.establishBase({ path: "" })).rejects.toBeInstanceOf(InvalidLocation);
+    await expect(locating.establishBase({ path: "" })).rejects.toBeInstanceOf(EstablishInvalidLocation);
     expect(locating._base()).toEqual([]);
   });
 
   test("admitting requires a base and well-formed text", async () => {
     const locating = new LocatingConcept();
-    await expect(locating.inspectLocation({ name: "content", path: "content" })).rejects.toBeInstanceOf(NotGrounded);
+    expect(await locating.inspectLocation({ name: "content", path: "content" })).toEqual({
+      status: "problem", code: "BASE_NOT_GROUNDED", detail: "No base directory has been grounded.",
+    });
+    expect(locating._named({ name: "content" })).toEqual([]);
 
     await locating.establishBase({ path: base });
-    await expect(locating.inspectLocation({ name: "", path: "content" })).rejects.toBeInstanceOf(InvalidLocation);
-    await expect(locating.inspectLocation({ name: "content", path: "" })).rejects.toBeInstanceOf(InvalidLocation);
-    expect(() => locating.recordRequest({ name: "content", path: "" })).toThrow(InvalidLocation);
+    await expect(locating.inspectLocation({ name: "", path: "content" })).rejects.toBeInstanceOf(InspectInvalidLocation);
+    await expect(locating.inspectLocation({ name: "content", path: "" })).rejects.toBeInstanceOf(InspectInvalidLocation);
     expect(locating._named({ name: "content" })).toEqual([]);
+    expect(registration.refusals).toEqual({
+      ESTABLISH_INVALID_LOCATION: EstablishInvalidLocation,
+      INSPECT_INVALID_LOCATION: InspectInvalidLocation,
+    });
   });
 
   test("a relative base is made absolute and grounding the same base keeps its places", async () => {
@@ -128,5 +136,55 @@ describe("Locating", () => {
     expect(locating._overlapping({ place: second.place!, other: parent.place! })).toEqual({ overlapping: true });
     expect(locating._overlapping({ place: parent.place!, other: second.place! })).toEqual({ overlapping: true });
     expect(locating._overlapping({ place: parent.place!, other: "place:\"absent\"" })).toEqual({ overlapping: false });
+  });
+
+  test("re-observes symlinks and leaves stored facts unchanged on host problems", async () => {
+    const locating = new LocatingConcept();
+    const link = join(base, "linked");
+    await locating.establishBase({ path: base });
+    await mkdir(join(base, "inside"));
+    await symlink(join(base, "inside"), link);
+    const first = await locating.inspectLocation({ name: "output", path: "linked/absent/later" });
+    if (first.status !== "admitted" || first.place === undefined || first.path === undefined) throw new Error(first.detail);
+    expect(first).toEqual({
+      status: "admitted", place: first.place, path: join(link, "absent/later"),
+      real: join(base, "inside/absent/later"), contained: true, resolved: true,
+    });
+
+    await rm(link);
+    await symlink(outside, link);
+    const moved = await locating.inspectLocation({ name: "output", path: "linked/absent/later" });
+    expect(moved).toEqual({ ...first, real: join(outside, "absent/later"), resolved: false });
+    expect(await locating.inspectLocation({ name: "output", path: join(link, "absent/later") })).toEqual(moved);
+
+    await rm(link);
+    await symlink(join(outside, "dangling"), link);
+    for (const path of ["linked", "linked/absent/later", "bad\0path"]) {
+      expect(await locating.inspectLocation({ name: "output", path })).toEqual({
+        status: "problem", code: "LOCATION_UNRESOLVABLE", detail: "This location could not be resolved.",
+      });
+    }
+    expect(await locating.establishBase({ path: "bad\0path" })).toMatchObject({
+      status: "problem", code: "LOCATION_UNRESOLVABLE",
+    });
+    expect(await locating.establishBase({ path: join(base, "missing") })).toMatchObject({
+      status: "problem", code: "LOCATION_MISSING",
+    });
+    expect(locating._base()).toEqual([{ path: base, real: base }]);
+    expect(locating._place({ place: first.place })).toEqual([{
+      name: "output", path: first.path, real: join(outside, "absent/later"), contained: true, resolved: false,
+    }]);
+  });
+
+  test("a concurrent admission cannot carry an old place across a base change", async () => {
+    const locating = new LocatingConcept();
+    await locating.establishBase({ path: base });
+    const [admitted, grounded] = await Promise.all([
+      locating.inspectLocation({ name: "output", path: "dist" }),
+      locating.establishBase({ path: outside }),
+    ]);
+    expect(admitted).toMatchObject({ status: "admitted", path: join(base, "dist") });
+    expect(grounded).toEqual({ status: "grounded", path: outside, real: outside });
+    expect(locating._named({ name: "output" })).toEqual([]);
   });
 });

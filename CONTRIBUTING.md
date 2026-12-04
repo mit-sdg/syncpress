@@ -48,8 +48,9 @@ take substantially longer than a warm build, so compare both measurements.
 
 Add behavior at the concept that owns its invariant. Update that concept's
 specification and implementation, register the concept when necessary, and
-connect the behavior from `src/compositions/`. Regenerate artifacts before
-reviewing the resulting diff. Concept specifications follow the
+connect the behavior from `src/compositions/`. Update the relevant design in
+[`design/compositions/`](design/compositions/) when that connection changes.
+Regenerate artifacts before reviewing the resulting diff. Concept specifications follow the
 [Syncpress concept specification format](src/concepts/specification.md).
 
 This includes work against the host. The filesystem, the network, the process,
@@ -64,14 +65,17 @@ one purpose, principle, invariant, or lifecycle requires them; use registered
 pure computations for application naming policy; and do not split one operation
 into concepts that only forward paths or bytes through reactions.
 
-Package-facing normalization is in `src/compositions/api.ts`; watch, serving,
-and command sessions are in `src/compositions/sessions.ts`. They invoke typed
-endpoints and coordinate fresh application instances, but never reach the host
-directly.
+Package-facing normalization is in `src/compositions/api.ts`.
+`src/compositions/sessions.ts` declares controller endpoints, while
+`src/compositions/session-hosts.ts` coordinates public watch, preview, and CLI
+calls through those endpoints. Keep the public declaration in `types/index.d.ts`
+in step with the package-facing values. Neither adapter reaches the host directly.
 
 ## Trace an application flow
 
-Start with the reaction export in `src/compositions/`. Assembly retains its module in the registered name: `AdmittedConfigurationIsLoaded` from `staging.ts`, for example, appears as `fullSite.staging.AdmittedConfigurationIsLoaded`. Read that entry in `generated/syncpress.md` for the expanded stages, then read each participating specification in `design/concepts/` for its action and query contract.
+Start with the contract under `design/compositions/`. Configuration validates and distributes policy; Sources stages and indexes input; Rendering and Assets turn it into output claims; Deployment adds generated output; Build owns the wave gates, installation, and endpoint answers; Sessions connects watch, preview, and command requests to those batches.
+
+For example, follow `LoadSettingsFile` from `design/compositions/Build.md` to `src/compositions/build.ts`. In `generated/syncpress.md`, look up `fullSite.build.LoadSettingsFile` to see its expanded trigger and conditions. Read `design/concepts/Filing.md` for the contract of the action it asks. The source and design explain intent; the read-back shows assembly structure.
 
 `generated/syncpress.md` is a static design read-back, not an execution log, and it may be stale while source changes are in progress. Run `bunx sync-engine artifacts spec --config generated.config.ts` to render the current design to standard output without writing artifacts. Run `bun run generate` before reviewing the generated diff and `bun run check` to verify source and artifacts agree.
 

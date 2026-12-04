@@ -1,10 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { createGateway } from "@mit-sdg/sync-engine/boundary";
 import { createSyncpressRuntime } from "@compositions/api.ts";
 
-const BATCH_TIMEOUT_MS = 60_000;
+const BATCH_TIMEOUT_MS = 4_000;
 
 type Summary = {
   pages: number;
@@ -59,6 +61,41 @@ test("an empty project builds into its configured output and reports what it sta
   }
 });
 
+test("a minimal site uses the default Markdown, image, and deployment policies", async () => {
+  const directory = await project();
+  try {
+    await writeFile(join(directory, "content", "index.md"), "## Say hello\n\n<span>Raw HTML</span>\n");
+    const { build, summary } = runtime();
+    expect(await build({ directory })).toMatchObject({ ok: true });
+
+    const output = join(directory, "dist");
+    expect(await readdir(output)).toEqual(["index.html"]);
+    const html = await readFile(join(output, "index.html"), "utf8");
+    expect(html).toContain('<h2 id="say-hello">Say hello</h2>');
+    expect(html).toContain("<span>Raw HTML</span>");
+    expect(await summary()).toMatchObject({
+      destination: output,
+      diagnostics: [],
+      policy: {
+        site: { basePath: "/" },
+        paths: { content: "content", templates: "templates", public: "public", assets: "assets", output: "dist" },
+        defaults: [],
+        collections: [],
+        markdown: {
+          extensions: ["tables", "footnotes", "strikethrough", "autolinks"],
+          raw: true,
+          headingIds: true,
+          excerptSeparator: "",
+        },
+        images: { widths: [480, 960, 1440], formats: ["avif", "webp", "original"] },
+        deploy: { nojekyll: false, requireNotFound: false, sitemap: false, redirects: {}, pagination: {} },
+      },
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a site can disable generated Markdown heading IDs", async () => {
   const directory = await project("markdown:\n  headingIds: false\n");
   try {
@@ -69,6 +106,103 @@ test("a site can disable generated Markdown heading IDs", async () => {
     expect(await readFile(join(directory, "dist", "index.html"), "utf8")).toContain(
       "<h1>Plain heading</h1>",
     );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("omitted deployment settings restore the legacy feed bytes and pagination layout", async () => {
+  const directory = await project(`site:
+  origin: https://example.test
+  basePath: /docs/
+  title: Site & Notes
+  description: Site <summary>
+collections:
+  posts:
+    match: "posts/*.md"
+    sort: { by: data.date }
+deploy:
+  feed: { collection: posts }
+  pagination:
+    journal: { collection: posts, perPage: 1, route: "/journal/:page/" }
+`);
+  try {
+    const posts = join(directory, "content", "posts");
+    await mkdir(posts);
+    await writeFile(join(posts, "first.md"), "---\ndate: 2026-08-01\ndescription: Plain & notes\n---\nFirst post.\n");
+    await writeFile(join(posts, "second.md"), '---\ndate: 2026-08-02\ntitle: ""\n---\nSecond post.\n');
+    const { build, summary } = runtime();
+    expect(await build({ directory })).toMatchObject({ ok: true });
+    expect(await summary()).toMatchObject({ diagnostics: [], policy: { deploy: {
+      feed: { collection: "posts", path: "feed.xml" },
+      pagination: { journal: { template: "page.html" } },
+    } } });
+    // Exact feed bytes from deploymentFeedPreparation on chore/sync-engine-1.2.
+    expect(await readFile(join(directory, "dist", "feed.xml"), "utf8")).toBe([
+      '<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">',
+      "<id>https://example.test/docs/feed.xml</id><title>Site &amp; Notes</title><subtitle>Site &lt;summary&gt;</subtitle>",
+      '<updated>2026-08-02T00:00:00Z</updated><link href="https://example.test/docs/feed.xml"/>',
+      "<entry><id>https://example.test/docs/posts/first/</id><title>Untitled page</title>",
+      '<link href="https://example.test/docs/posts/first/"/><updated>2026-08-01T00:00:00Z</updated>',
+      '<summary type="html">Plain &amp; notes</summary></entry>',
+      "<entry><id>https://example.test/docs/posts/second/</id><title></title>",
+      '<link href="https://example.test/docs/posts/second/"/><updated>2026-08-02T00:00:00Z</updated></entry></feed>\n',
+    ].join(""));
+    const archive = await readFile(join(directory, "dist", "journal", "1", "index.html"), "utf8");
+    expect(archive).toContain("<!doctype html><title>x</title>");
+    expect(archive).toContain('<a href="/docs/posts/first/">Untitled page</a>');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  ["feed path", '  feed: { collection: posts, path: "" }', "INVALID_FIELD"],
+  ["pagination template", '  pagination:\n    journal: { collection: posts, perPage: 1, route: "/journal/:page/", template: "" }', "TEMPLATE_NOT_FOUND"],
+])("an explicit empty %s is not defaulted", async (_field, deploy, code) => {
+  const directory = await project(`site: { origin: https://example.test }\ncollections: { posts: { match: "**/*.md" } }\ndeploy:\n${deploy}\n`);
+  try {
+    const { build, summary } = runtime();
+    expect(await build({ directory })).toMatchObject({ ok: false, error: { kind: "domain", value: "BUILD_HAS_ERRORS" } });
+    expect((await summary()).diagnostics).toContainEqual(expect.objectContaining({ source: "site.yaml", code }));
+    await expect(readdir(join(directory, "dist"))).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a literal false feed builds exactly like an omitted feed", async () => {
+  const directory = await project("deploy: {}\n");
+  try {
+    const output = join(directory, "dist");
+    await writeFile(join(directory, "content", "index.md"), "## No feed\n");
+    const omitted = runtime();
+    expect(await omitted.build({ directory })).toMatchObject({ ok: true, value: { written: 1 } });
+    expect(await readdir(output)).toEqual(["index.html"]);
+    const before = await omitted.summary();
+    expect(before.diagnostics).toEqual([]);
+
+    await writeFile(join(directory, "site.yaml"), "deploy:\n  feed: false\n");
+    const disabled = runtime();
+    expect(await disabled.build({ directory })).toMatchObject({
+      ok: true, value: { written: 0, replaced: 0, kept: 1, removed: 0 },
+    });
+    expect(await readdir(output)).toEqual(["index.html"]);
+    expect(await disabled.summary()).toEqual(before);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a literal true feed is rejected at its YAML location", async () => {
+  const directory = await project("deploy:\n  feed: true\n");
+  try {
+    const { build, summary } = runtime();
+    expect(await build({ directory })).toMatchObject({ ok: false, error: { kind: "domain", value: "BUILD_HAS_ERRORS" } });
+    expect((await summary()).diagnostics).toEqual([
+      expect.objectContaining({ code: "INVALID_FIELD", source: "site.yaml", line: 2, column: 9 }),
+    ]);
+    await expect(readdir(join(directory, "dist"))).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -88,6 +222,29 @@ test("an explicit destination replaces the configured output without requiring c
   }
 });
 
+test("an install failure is acknowledged from its recorded outcome and restores the prior output", async () => {
+  const directory = await project();
+  const destination = join(directory, "dist");
+  const rename = fs.rename;
+  const failure = spyOn(fs, "rename").mockImplementation(async (source, target) => {
+    if (typeof source === "string" && basename(source) === "next" && target === destination) throw new Error("Injected install failure");
+    return rename(source, target);
+  });
+  try {
+    await mkdir(destination);
+    await writeFile(join(destination, "previous.txt"), "last successful build");
+    const { application, build, summary } = runtime();
+    expect(await build({ directory })).toEqual({ ok: false, error: { kind: "domain", value: "INSTALLATION_FAILED" } });
+    expect(await application.concepts.Installing._installation()).toMatchObject({ status: "failed", code: "INSTALLATION_FAILED" });
+    expect(await application.concepts.DeliveryArbitration._active()).toEqual([]);
+    expect((await summary()).diagnostics).toContainEqual(expect.objectContaining({ code: "INSTALLATION_FAILED", source: destination }));
+    expect(await readFile(join(destination, "previous.txt"), "utf8")).toBe("last successful build");
+  } finally {
+    failure.mockRestore();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a missing site directory is diagnosed rather than left to time out", async () => {
   const { build, summary } = runtime();
   const directory = join(tmpdir(), "syncpress-endpoints-absent", "nowhere");
@@ -97,7 +254,7 @@ test("a missing site directory is diagnosed rather than left to time out", async
     error: { kind: "domain", value: "BUILD_HAS_ERRORS" },
   });
   expect((await summary()).diagnostics).toContainEqual(
-    expect.objectContaining({ code: "LOCATION_MISSING", source: "site.yaml" }),
+    expect.objectContaining({ code: "LOCATION_MISSING", source: directory }),
   );
 });
 
@@ -168,23 +325,41 @@ test("multiple body template failures aggregate without late boundary answers", 
   }
 });
 
-test("invalid untyped build inputs are rejected before a build flow starts", async () => {
-  const { gateway } = createSyncpressRuntime();
-  expect(await gateway.invoke("/site/build", { directory: "./example", destination: 123 } as never)).toEqual({
+test("invalid untyped build and inspect inputs are rejected before a delivery starts", async () => {
+  const { application } = createSyncpressRuntime();
+  const gateway = createGateway({ application });
+  expect(await gateway.invoke("/site/build", { directory: "./example", destination: 123 })).toMatchObject({
     ok: false,
-    error: { kind: "framework", code: "INVALID_INPUT", detail: "A site build destination must be non-empty text when supplied." },
+    error: { kind: "framework", code: "INVALID_INPUT" },
   });
-  expect(await gateway.invoke("/site/build", { directory: "" } as never)).toEqual({
+  expect(await gateway.invoke("/site/build", { directory: "./example", destination: "" })).toEqual({
     ok: false,
-    error: { kind: "framework", code: "INVALID_INPUT", detail: "A site build needs a non-empty text directory." },
+    error: { kind: "domain", value: "INVALID_DESTINATION" },
   });
+  expect(await gateway.invoke("/site/build", { directory: "" })).toEqual({
+    ok: false,
+    error: { kind: "domain", value: "INVALID_DIRECTORY" },
+  });
+  expect(await gateway.invoke("/site/inspect", { target: "/" })).toMatchObject({
+    ok: false,
+    error: { kind: "framework", code: "INVALID_INPUT" },
+  });
+  expect(await gateway.invoke("/site/inspect", { directory: ".", target: false })).toMatchObject({
+    ok: false,
+    error: { kind: "framework", code: "INVALID_INPUT" },
+  });
+  expect(await gateway.invoke("/site/inspect", { directory: ".", target: "" })).toEqual({
+    ok: false,
+    error: { kind: "domain", value: "INVALID_TARGET" },
+  });
+  expect(await application.concepts.Locating._base()).toEqual([]);
 });
 
 test("invalid untyped watch inputs are rejected before a watch flow starts", async () => {
   const { gateway } = createSyncpressRuntime();
   expect(await gateway.invoke("/watch/open", { directory: "./example", settling: 75, output: 123 } as never)).toEqual({
     ok: false,
-    error: { kind: "framework", code: "INVALID_INPUT", detail: "A site watch needs an output path with a safe transaction prefix." },
+    error: { kind: "domain", value: "INVALID_WATCH" },
   });
 });
 
@@ -214,7 +389,11 @@ test("a configuration that is not UTF-8 text is diagnosed without an assessment"
       error: { kind: "domain", value: "BUILD_HAS_ERRORS" },
     });
     expect((await summary()).diagnostics).toContainEqual(expect.objectContaining({ code: "INVALID_TEXT" }));
-    expect(await application.concepts.Governing._policy()).toEqual([]);
+    const [settings] = await application.concepts.Filing._named({ name: "settings" });
+    expect(settings).toBeDefined();
+    const [source] = await application.concepts.Filing._at({ root: settings!.root, path: "site.yaml" });
+    expect(source).toBeDefined();
+    expect(await application.concepts.Configuring._accepted({ subject: source!.file })).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -230,8 +409,9 @@ test("a source root that escapes the site through a symbolic link is diagnosed",
     expect((await build({ directory })).ok).toBe(false);
     expect((await summary()).diagnostics).toContainEqual(
       expect.objectContaining({
-        code: "SOURCE_OUTSIDE_SITE",
-        message: "Configured paths.content must stay inside the site directory after resolving symbolic links.",
+        code: "OUTSIDE_PROJECT",
+        source: join(directory, "linked/content"),
+        message: "A configured place resolves outside the project.",
       }),
     );
   } finally {
@@ -246,7 +426,7 @@ test("an output directory that overlaps a source directory is diagnosed", async 
     const { build, summary } = runtime();
     expect((await build({ directory })).ok).toBe(false);
     expect((await summary()).diagnostics).toContainEqual(
-      expect.objectContaining({ code: "OUTPUT_OVERLAPS_SOURCE", source: "content" }),
+      expect.objectContaining({ code: "OVERLAPPING_LOCATIONS", source: join(directory, "content") }),
     );
   } finally {
     await rm(directory, { recursive: true, force: true });

@@ -84,6 +84,9 @@ export async function buildSite(projectDirectory = ".", destination?: string) {
   if (summary.destination === null) {
     throw await refusal(gateway, "Could not build the site", "the published output directory is unknown");
   }
+  if (summary.policy === null) {
+    throw await refusal(gateway, "Could not build the site", "the accepted site policy is unavailable");
+  }
   return {
     pages: summary.pages,
     inputFiles: summary.files,
